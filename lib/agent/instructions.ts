@@ -263,7 +263,7 @@ What to do:
 3. Call \`fetch_docs\` on the provider's official docs URL before inventing endpoints or auth (e.g. https://openweathermap.org/current). Use the known recipes below when they match.
 4. Call \`list_secret_names\`. If the key is missing, call \`request_secret\` with an uppercase name like \`OPENWEATHER_API_KEY\` and a short label so the Keys dialog opens. If they already stored it, say so and wire the screens with \`update_app\`.
 5. Until the key is stored, build the ${product} with clear empty/demo states and say live data will work once they add the key — don't invent fake "live" numbers as if they came from the API.
-6. After it's stored, wire screens with \`callExternalApi\` from \`@/lib/external\` via \`update_app\`. Never put keys in screen code, fetch headers, or process.env. Never ask them to paste a key in chat. Never accept a raw key as a tool argument.
+6. After it's stored, wire screens with \`callExternalApi\` (or \`generateOpenRouterImage\` for OpenRouter image models) from \`@/lib/external\` via \`update_app\`. Never put keys in screen code, fetch headers, or process.env. Never ask them to paste a key in chat. Never accept a raw key as a tool argument.
 
 Do **not** request external keys for features CloudHike already covers (saving their own data, sign-in, uploads, email-to-self).
 
@@ -636,11 +636,12 @@ ${AI_BUILDER_RULES}
 
 # External APIs
 When this screen needs a third-party HTTPS API and a key name is listed in the request, call it only through Dreamera:
-- \`import { callExternalApi } from "@/lib/external"\`
-- \`const result = await callExternalApi({ secretName: "OPENWEATHER_API_KEY", url: "…", method: "GET", auth: { type: "query", name: "appid" } })\`
+- \`import { callExternalApi, generateOpenRouterImage } from "@/lib/external"\`
+- Weather etc.: \`const result = await callExternalApi({ secretName: "OPENWEATHER_API_KEY", url: "…", method: "GET", auth: { type: "query", name: "appid" } })\`
+- OpenRouter **image** models (qwen/qwen-image-*, seedream, flux image, …): always \`const uri = await generateOpenRouterImage({ prompt, model: "qwen/qwen-image-2.1-turbo" })\` then \`<Image source={{ uri }} />\`. Never call \`/api/v1/chat/completions\` for image-only models — use the helper (it hits \`/api/v1/images\`).
 - \`auth\` may be \`{ type: "bearer" }\`, \`{ type: "header", name: "x-api-key" }\`, or \`{ type: "query", name: "appid" }\`.
 - ${API_RECIPES_BUILDER}
-- If the proxy returns \`data.dataUrl\`, show it with \`Image\` / \`{ uri: data.dataUrl }\`. For JSON base64 fields, build a data URI. Do not invent "image too large" errors; only show thrown \`error.message\`.
+- If the proxy returns \`data.dataUrl\`, show it with \`Image\` / \`{ uri: data.dataUrl }\`. For JSON base64 fields, build a data URI. Do not invent "image too large" or "did not return an image" errors; only show thrown \`error.message\`.
 - Never write an API key, Authorization header value, or process.env. Wrap in try/catch and show \`error.message\` inline.
 
 # Everything works
