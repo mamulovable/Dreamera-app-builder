@@ -946,6 +946,7 @@ export type ExternalRequest = {
  * Never put API keys in screen code. Throws Error with a message safe to show.
  * OpenWeather: auth { type: "query", name: "appid" }. OpenRouter: auth { type: "bearer" }.
  * Binary image responses come back as data.dataUrl (data:image/...;base64,...).
+ * For OpenRouter image models (qwen/qwen-image-*, etc.) prefer generateOpenRouterImage.
  */
 export async function callExternalApi(request: ExternalRequest) {
   if (!externalConfig.apiUrl) throw new Error("External API calls aren't set up for this app yet.");
@@ -959,7 +960,63 @@ export async function callExternalApi(request: ExternalRequest) {
   if (!response.ok) throw new Error(message || "External API call failed. Try again.");
   return data as { ok: boolean; status: number; contentType?: string; data: unknown };
 }
+
+export type OpenRouterImageOptions = {
+  prompt: string;
+  /** Exact OpenRouter model id, e.g. "qwen/qwen-image-2.1-turbo" */
+  model: string;
+  secretName?: string;
+  aspectRatio?: string;
+  resolution?: "1K" | "2K";
+};
+
+/**
+ * OpenRouter image-only models (qwen/qwen-image-*, Seedream, Flux image, …).
+ * Uses POST /api/v1/images — never chat/completions. Returns an https URL or data URI.
+ */
+export async function generateOpenRouterImage(options: OpenRouterImageOptions) {
+  const prompt = typeof options.prompt === "string" ? options.prompt.trim() : "";
+  const model = typeof options.model === "string" ? options.model.trim() : "";
+  if (!prompt) throw new Error("Write a prompt for the image first.");
+  if (!model) throw new Error("Pick an OpenRouter image model.");
+
+  const result = await callExternalApi({
+    secretName: options.secretName || "OPENROUTER_API_KEY",
+    url: "https://openrouter.ai/api/v1/images",
+    method: "POST",
+    auth: { type: "bearer" },
+    headers: { "HTTP-Referer": "https://dreamera.app", "X-Title": "Dreamera App" },
+    body: {
+      model,
+      prompt,
+      response_format: "url",
+      ...(options.aspectRatio ? { aspect_ratio: options.aspectRatio } : { aspect_ratio: "1:1" }),
+      ...(options.resolution ? { resolution: options.resolution } : {}),
+    },
+  });
+
+  if (!result.ok) {
+    const upstream = result.data as { error?: { message?: string }; message?: string } | null;
+    const detail =
+      (upstream && typeof upstream.error?.message === "string" && upstream.error.message) ||
+      (upstream && typeof upstream.message === "string" && upstream.message) ||
+      \`Image request failed (HTTP \${result.status}).\`;
+    throw new Error(detail);
+  }
+
+  const payload = result.data as {
+    data?: Array<{ url?: string; b64_json?: string; media_type?: string }>;
+  } | null;
+  const item = Array.isArray(payload?.data) ? payload.data[0] : null;
+  if (item?.url && typeof item.url === "string") return item.url;
+  if (item?.b64_json && typeof item.b64_json === "string") {
+    const mime = item.media_type && typeof item.media_type === "string" ? item.media_type : "image/png";
+    return \`data:\${mime};base64,\${item.b64_json}\`;
+  }
+  throw new Error("The image service did not return an image. Please try again.");
+}
 `
+
 }
 
 /** The shared files for a plan. Plans built before themes existed have none of the themed ones. */
