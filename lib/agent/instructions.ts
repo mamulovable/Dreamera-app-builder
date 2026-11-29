@@ -639,9 +639,10 @@ When this screen needs a third-party HTTPS API and a key name is listed in the r
 - \`import { callExternalApi, generateOpenRouterImage } from "@/lib/external"\`
 - Weather etc.: \`const result = await callExternalApi({ secretName: "OPENWEATHER_API_KEY", url: "…", method: "GET", auth: { type: "query", name: "appid" } })\`
 - OpenRouter **image** models (qwen/qwen-image-*, seedream, flux image, …): always \`const uri = await generateOpenRouterImage({ prompt, model: "qwen/qwen-image-2.1-turbo" })\` then \`<Image source={{ uri }} />\`. Never call \`/api/v1/chat/completions\` for image-only models — use the helper (it hits \`/api/v1/images\`).
-- \`auth\` may be \`{ type: "bearer" }\`, \`{ type: "header", name: "x-api-key" }\`, or \`{ type: "query", name: "appid" }\`.
+- ElevenLabs Music: \`auth: { type: "header", name: "xi-api-key" }\` with secret \`ELEVENLABS_API_KEY\`, POST \`https://api.elevenlabs.io/v1/music\`, then play \`result.data.dataUrl\`.
+- \`auth\` may be \`{ type: "bearer" }\`, \`{ type: "header", name: "x-api-key" | "api-key" | "xi-api-key" }\`, or \`{ type: "query", name: "appid" }\`.
 - ${API_RECIPES_BUILDER}
-- If the proxy returns \`data.dataUrl\`, show it with \`Image\` / \`{ uri: data.dataUrl }\`. For JSON base64 fields, build a data URI. Do not invent "image too large" or "did not return an image" errors; only show thrown \`error.message\`.
+- If the proxy returns \`data.dataUrl\`, show images with \`Image\` / \`{ uri: data.dataUrl }\` and play audio with that same URI. For JSON base64 fields, build a data URI. Do not invent "image too large", "did not return an image", or "auth header isn't allowed" errors; only show thrown \`error.message\`.
 - Never write an API key, Authorization header value, or process.env. Wrap in try/catch and show \`error.message\` inline.
 
 # Everything works

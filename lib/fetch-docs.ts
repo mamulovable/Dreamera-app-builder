@@ -11,6 +11,7 @@ const DOC_HOST_HINTS = [
   "openweathermap.org",
   "openrouter.ai",
   "docs.openrouter.ai",
+  "elevenlabs.io",
   "platform.openai.com",
   "developers.google.com",
   "docs.mapbox.com",

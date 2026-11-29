@@ -928,7 +928,7 @@ function externalClientSource(projectId: string | null | undefined) {
 
 export type ExternalAuth =
   | { type: "bearer" }
-  | { type: "header"; name: "authorization" | "x-api-key" | "api-key" }
+  | { type: "header"; name: "authorization" | "x-api-key" | "api-key" | "xi-api-key" }
   | { type: "query"; name: string };
 
 export type ExternalRequest = {
@@ -945,7 +945,8 @@ export type ExternalRequest = {
  * Calls a third-party HTTPS API through Dreamera, which attaches the stored key.
  * Never put API keys in screen code. Throws Error with a message safe to show.
  * OpenWeather: auth { type: "query", name: "appid" }. OpenRouter: auth { type: "bearer" }.
- * Binary image responses come back as data.dataUrl (data:image/...;base64,...).
+ * ElevenLabs: auth { type: "header", name: "xi-api-key" }.
+ * Binary image/audio responses come back as data.dataUrl (data:image/... or data:audio/...;base64,...).
  * For OpenRouter image models (qwen/qwen-image-*, etc.) prefer generateOpenRouterImage.
  */
 export async function callExternalApi(request: ExternalRequest) {

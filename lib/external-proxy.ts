@@ -4,15 +4,17 @@
 import { lookup } from "node:dns/promises"
 import { isIP } from "node:net"
 
-const BLOCKED_HEADER = /^(authorization|proxy-authorization|cookie|x-api-key|api-key)$/i
-const ALLOWED_AUTH_HEADERS = new Set(["authorization", "x-api-key", "api-key"])
+const BLOCKED_HEADER = /^(authorization|proxy-authorization|cookie|x-api-key|api-key|xi-api-key)$/i
+/** Headers the proxy may set from the stored secret. Clients cannot send these themselves. */
+const ALLOWED_AUTH_HEADERS = new Set(["authorization", "x-api-key", "api-key", "xi-api-key"])
 const ALLOWED_METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE"])
 const MAX_URL_LENGTH = 2_048
 /** Enough for a compressed photo or base64 image field in a JSON body. */
 const MAX_BODY_BYTES = 4 * 1024 * 1024
-/** OpenRouter / image APIs often return multi‑MB base64 JSON. */
+/** OpenRouter / image APIs and short music clips often return multi‑MB payloads. */
 const MAX_RESPONSE_BYTES = 8 * 1024 * 1024
-const FETCH_TIMEOUT_MS = 90_000
+/** Music compose can take well over a minute. */
+const FETCH_TIMEOUT_MS = 180_000
 
 export type ExternalAuth =
   | { type: "bearer" }
@@ -120,8 +122,24 @@ function parseAuth(input: unknown): ExternalAuth {
   return { type: "bearer" }
 }
 
+function mimeFromContentType(contentType: string) {
+  return contentType.split(";")[0].trim().toLowerCase()
+}
+
 function isImageContentType(contentType: string) {
-  return /^image\/(png|jpeg|jpg|webp|gif|svg\+xml)/i.test(contentType.split(";")[0].trim())
+  return /^image\/(png|jpeg|jpg|webp|gif|svg\+xml)$/i.test(mimeFromContentType(contentType))
+}
+
+function isAudioContentType(contentType: string) {
+  return /^audio\//i.test(mimeFromContentType(contentType))
+}
+
+/** PNG signature or MP3 (ID3 tag / MPEG frame sync) when Content-Type is missing or wrong. */
+function sniffBinaryMedia(raw: Buffer): string | null {
+  if (raw.length >= 2 && raw[0] === 0x89 && raw[1] === 0x50) return "image/png"
+  if (raw.length >= 3 && raw[0] === 0x49 && raw[1] === 0x44 && raw[2] === 0x33) return "audio/mpeg"
+  if (raw.length >= 2 && raw[0] === 0xff && (raw[1] & 0xe0) === 0xe0) return "audio/mpeg"
+  return null
 }
 
 export async function proxyExternalRequest(secretValue: string, input: {
@@ -137,7 +155,7 @@ export async function proxyExternalRequest(secretValue: string, input: {
 
   const auth = parseAuth(input.auth)
   const headers = cleanHeaders(input.headers)
-  headers.accept = headers.accept ?? "application/json, image/*, */*"
+  headers.accept = headers.accept ?? "application/json, image/*, audio/*, */*"
 
   if (auth.type === "bearer") headers.authorization = `Bearer ${secretValue}`
   else if (auth.type === "header") headers[auth.name] = secretValue
@@ -181,9 +199,12 @@ export async function proxyExternalRequest(secretValue: string, input: {
   const contentType = response.headers.get("content-type") ?? ""
   let data: unknown = null
 
-  // Binary images → data URL so Expo/HTML can show them without a second fetch.
-  if (isImageContentType(contentType) || (!contentType.includes("json") && raw[0] === 0x89 && raw[1] === 0x50)) {
-    const mime = isImageContentType(contentType) ? contentType.split(";")[0].trim() : "image/png"
+  // Binary image/audio → data URL so Expo can show or play without a second fetch.
+  const sniffed = !contentType.includes("json") ? sniffBinaryMedia(raw) : null
+  if (isImageContentType(contentType) || isAudioContentType(contentType) || sniffed) {
+    const mime = isImageContentType(contentType) || isAudioContentType(contentType)
+      ? mimeFromContentType(contentType)
+      : (sniffed as string)
     data = {
       contentType: mime,
       dataUrl: `data:${mime};base64,${raw.toString("base64")}`,
