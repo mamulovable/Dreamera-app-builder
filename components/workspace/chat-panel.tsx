@@ -475,8 +475,8 @@ export function ChatPanel({
               <div className="min-w-0 flex-1 space-y-3 pt-1">
                 {reasoning && <Reasoning text={reasoning} active={busy && !streamingText && !workStream} />}
                 {streamingText && <MessageText text={streamingText} streaming={busy} />}
-                {workStream && <WorkStream text={workStream} active={busy} />}
                 {showBuild && <BuildProgress screens={screens} />}
+                {workStream && <WorkStream text={workStream} active={busy} />}
                 {busy && (activity || (!streamingText && !workStream)) && (
                   <ActivityLine label={activity ?? "Working…"} />
                 )}
