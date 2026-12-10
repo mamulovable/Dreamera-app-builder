@@ -118,6 +118,8 @@ export const projects = pgTable(
     isPublic: boolean("is_public").default(false).notNull(),
     /** The owner allowed this app to call Dreamera AI. Provider keys stay on this server. */
     aiEnabled: boolean("ai_enabled").default(false).notNull(),
+    /** CloudHike Storage key for the home-screen app icon, or a data: URL in local/dev without storage. */
+    iconStorageKey: text("icon_storage_key"),
     createdAt: timestamp("created_at").defaultNow().notNull(),
     updatedAt: timestamp("updated_at")
       .defaultNow()

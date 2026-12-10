@@ -19,7 +19,14 @@ export async function GET(_request: Request, { params }: { params: Promise<{ pro
     if (!access) return error("Project not found.", 404)
 
     const { slug, files } = await loadProjectExport(access.project)
-    const archive = zipSync(Object.fromEntries(files.map((file) => [`${slug}/${file.path}`, strToU8(file.content)])))
+    const archive = zipSync(
+      Object.fromEntries(
+        files.map((file) => [
+          `${slug}/${file.path}`,
+          typeof file.content === "string" ? strToU8(file.content) : file.content,
+        ])
+      )
+    )
     return new NextResponse(Buffer.from(archive), {
       headers: {
         "Content-Type": "application/zip",

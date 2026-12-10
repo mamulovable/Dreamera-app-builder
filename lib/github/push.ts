@@ -21,8 +21,8 @@ export type FileChanges = { added: string[]; updated: string[]; removed: string[
 export type PushedFiles = Record<string, string | null>
 
 /** The id git gives a file with this content, so changes show without asking GitHub. */
-export function gitBlobSha(content: string) {
-  const bytes = Buffer.from(content, "utf8")
+export function gitBlobSha(content: string | Uint8Array) {
+  const bytes = typeof content === "string" ? Buffer.from(content, "utf8") : Buffer.from(content)
   return createHash("sha1").update(`blob ${bytes.length}\0`).update(bytes).digest("hex")
 }
 
@@ -99,9 +99,12 @@ async function uploadBlobs(
     Array.from({ length: Math.min(UPLOADS_AT_ONCE, files.length) }, async () => {
       while (next < files.length) {
         const file = files[next++]
+        const binary = typeof file.content !== "string"
         const blob = await github.request<{ sha: string }>(`/repos/${repository}/git/blobs`, {
           method: "POST",
-          body: { content: file.content, encoding: "utf-8" },
+          body: binary
+            ? { content: Buffer.from(file.content).toString("base64"), encoding: "base64" }
+            : { content: file.content, encoding: "utf-8" },
         })
         shas.set(file.path, blob.sha)
         onUploaded(++done)
@@ -161,9 +164,10 @@ export async function pushFiles(
     // Git's other write APIs refuse an empty repository. This one starts its history.
     onProgress("Setting up the empty repository…", 10)
     const readme = files.find((file) => file.path === "README.md")!
+    const readmeText = typeof readme.content === "string" ? readme.content : Buffer.from(readme.content).toString("utf8")
     const seeded = await github.request<{ commit: { sha: string } }>(`/repos/${repository}/contents/README.md`, {
       method: "PUT",
-      body: { message: "Initial commit", content: Buffer.from(readme.content, "utf8").toString("base64") },
+      body: { message: "Initial commit", content: Buffer.from(readmeText, "utf8").toString("base64") },
     })
     head = seeded.commit.sha
   }

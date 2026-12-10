@@ -9,6 +9,7 @@ import {
   DownloadIcon,
   ExternalLinkIcon,
   GlobeIcon,
+  ImageIcon,
   Loader2Icon,
   RocketIcon,
   RotateCwIcon,
@@ -231,9 +232,11 @@ export function PublishDialog({
               ) : (
                 <ExportForm
                   key={status.lastVersion ?? ""}
+                  projectId={projectId}
                   platform={platform}
                   account={status.expo.account}
                   initialVersion={status.lastVersion ?? "1.0.0"}
+                  initialIconUrl={status.iconUrl}
                   busy={starting}
                   running={running}
                   error={error}
@@ -475,18 +478,22 @@ function WebPublishSteps({ status }: { status: ActiveWebPublishStatus }) {
 }
 
 function ExportForm({
+  projectId,
   platform,
   account,
   initialVersion,
+  initialIconUrl,
   busy,
   running,
   error,
   onExport,
   onDisconnected,
 }: {
+  projectId: string
   platform: ProjectPlatform
   account: string
   initialVersion: string
+  initialIconUrl: string | null
   busy: boolean
   running: boolean
   error: string | null
@@ -496,7 +503,32 @@ function ExportForm({
   const choices = FORMATS.filter(({ id }) => platform === "ios-android" || FORMAT_PLATFORM[id] === platform)
   const [format, setFormat] = React.useState<AppBuildFormat>(choices[0].id)
   const [version, setVersion] = React.useState(initialVersion)
+  const [iconUrl, setIconUrl] = React.useState<string | null>(initialIconUrl)
+  const [iconBusy, setIconBusy] = React.useState(false)
+  const [iconError, setIconError] = React.useState<string | null>(null)
   const versionValid = VERSION_PATTERN.test(version.trim())
+
+  async function uploadIcon(file: File | undefined) {
+    if (!file) return
+    setIconBusy(true)
+    setIconError(null)
+    const body = new FormData()
+    body.append("file", file)
+    const response = await fetch(`/api/projects/${projectId}/publish/icon`, { method: "POST", body }).catch(() => null)
+    const result = await response?.json().catch(() => null)
+    setIconBusy(false)
+    if (!response?.ok) return setIconError(result?.error ?? "Couldn't upload that icon. Please try again.")
+    setIconUrl(result.iconUrl ?? null)
+  }
+
+  async function clearIcon() {
+    setIconBusy(true)
+    setIconError(null)
+    const response = await fetch(`/api/projects/${projectId}/publish/icon`, { method: "DELETE" }).catch(() => null)
+    setIconBusy(false)
+    if (!response?.ok) return setIconError("Couldn't remove the icon. Please try again.")
+    setIconUrl(null)
+  }
 
   return (
     <form
@@ -506,6 +538,54 @@ function ExportForm({
         if (versionValid) onExport(format, version.trim())
       }}
     >
+      <div className="space-y-2">
+        <p className="text-sm font-medium">App icon</p>
+        <div className="flex items-center gap-3 rounded-2xl border border-border/60 px-3 py-2.5">
+          <span className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-muted">
+            {iconUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={iconUrl} alt="" className="size-full object-cover" />
+            ) : (
+              <ImageIcon className="size-5 text-muted-foreground" />
+            )}
+          </span>
+          <div className="min-w-0 flex-1 space-y-1">
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              {iconUrl
+                ? "This shows on the home screen after install."
+                : "Upload a square PNG. If you skip this, Dreamera makes one from your app name and colors."}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <label className="inline-flex h-8 cursor-pointer items-center rounded-full border border-border/70 bg-background px-3 text-xs font-medium hover:bg-muted/60">
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  className="sr-only"
+                  disabled={iconBusy || busy || running}
+                  onChange={(event) => {
+                    const file = event.target.files?.[0]
+                    event.target.value = ""
+                    void uploadIcon(file)
+                  }}
+                />
+                {iconBusy ? "Saving…" : iconUrl ? "Replace" : "Upload icon"}
+              </label>
+              {iconUrl ? (
+                <button
+                  type="button"
+                  disabled={iconBusy || busy || running}
+                  onClick={() => void clearIcon()}
+                  className="h-8 rounded-full px-3 text-xs font-medium text-muted-foreground hover:text-foreground"
+                >
+                  Use generated icon
+                </button>
+              ) : null}
+            </div>
+          </div>
+        </div>
+        {iconError ? <p className="text-xs text-destructive">{iconError}</p> : null}
+      </div>
+
       <fieldset className="space-y-1.5">
         <legend className="mb-1.5 text-sm font-medium">File type</legend>
         {choices.map(({ id, title, detail }) => (

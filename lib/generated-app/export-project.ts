@@ -3,10 +3,17 @@
 
 import type { AppPlan, ProjectScreen } from "@/lib/agent-protocol"
 import { isRunnable } from "@/lib/agent-protocol"
+import { APP_ADAPTIVE_ICON_PATH, APP_ICON_PATH, brandedAppIconPng } from "@/lib/generated-app/app-icon"
 import { publishFiles } from "@/lib/generated-app/build-files"
 import { ALLOWED_PACKAGES, generatedAppFiles, type GeneratedAi } from "@/lib/generated-app/project-files"
 
-export type ExportedFile = { path: string; content: string }
+export type ExportedFile = { path: string; content: string | Uint8Array }
+
+/** Text exports only; binary files (icons) stay as bytes. */
+export function exportedText(content: string | Uint8Array) {
+  if (typeof content === "string") return content
+  throw new Error("Expected a text file.")
+}
 
 // From `bundledNativeModules.json` in expo@54, the same SDK the Expo Go preview runs on.
 const PACKAGE_VERSIONS: Record<(typeof ALLOWED_PACKAGES)[number], string> = {
@@ -138,7 +145,14 @@ export type PublishIdentity = {
   easOwner: string
 }
 
-function appConfigFile(name: string, slug: string, mode: "light" | "dark" | undefined, publishing?: PublishIdentity | null, microphone = false) {
+function appConfigFile(
+  name: string,
+  slug: string,
+  mode: "light" | "dark" | undefined,
+  publishing?: PublishIdentity | null,
+  microphone = false,
+  backgroundColor = "#2563eb"
+) {
   const identifier = storeIdentifier(slug)
   return `${JSON.stringify(
     {
@@ -148,11 +162,23 @@ function appConfigFile(name: string, slug: string, mode: "light" | "dark" | unde
         ...(publishing ? { owner: publishing.easOwner } : {}),
         version: publishing?.version ?? "1.0.0",
         orientation: "portrait",
+        icon: `./${APP_ICON_PATH}`,
         scheme: slug.replace(/-/g, ""),
         userInterfaceStyle: mode ?? "automatic",
+        splash: {
+          image: `./${APP_ICON_PATH}`,
+          resizeMode: "contain",
+          backgroundColor,
+        },
         ios: { supportsTablet: true, bundleIdentifier: publishing?.iosBundleIdentifier ?? identifier },
-        android: { package: publishing?.androidPackage ?? identifier },
-        web: { bundler: "metro", output: "single" },
+        android: {
+          package: publishing?.androidPackage ?? identifier,
+          adaptiveIcon: {
+            foregroundImage: `./${APP_ADAPTIVE_ICON_PATH}`,
+            backgroundColor,
+          },
+        },
+        web: { bundler: "metro", output: "single", favicon: `./${APP_ICON_PATH}` },
         plugins: microphone
           ? ["expo-router", ["expo-audio", { microphonePermission: "Allow the app to record short voice notes." }]]
           : ["expo-router"],
@@ -206,7 +232,8 @@ There is no install step and no React app in this folder.
 export function exportedProjectFiles(
   project: { id?: string; title: string; plan: AppPlan | null; aiEnabled?: boolean },
   screens: ProjectScreen[],
-  publishing?: PublishIdentity | null
+  publishing?: PublishIdentity | null,
+  iconPng?: Uint8Array | null
 ): ExportedFile[] {
   const name = project.plan?.appName || project.title
   const site = project.plan?.site
@@ -220,6 +247,8 @@ export function exportedProjectFiles(
     ]
   }
   const slug = projectSlug(name)
+  const backgroundColor = project.plan?.design.primaryColor || "#2563eb"
+  const icon = iconPng && iconPng.byteLength > 0 ? iconPng : brandedAppIconPng(name, backgroundColor)
   const ai: GeneratedAi | null = project.id ? { projectId: project.id, enabled: Boolean(project.aiEnabled) } : null
   const sources = [
     ...generatedAppFiles(project.plan, ai),
@@ -229,9 +258,11 @@ export function exportedProjectFiles(
   return [
     { path: "README.md", content: readmeFile(name, project.plan) },
     { path: "package.json", content: packageFile(slug, sources) },
-    { path: "app.json", content: appConfigFile(name, slug, project.plan?.design.mode, publishing, microphone) },
+    { path: "app.json", content: appConfigFile(name, slug, project.plan?.design.mode, publishing, microphone, backgroundColor) },
     { path: "tsconfig.json", content: TSCONFIG },
     { path: ".gitignore", content: GITIGNORE },
+    { path: APP_ICON_PATH, content: icon },
+    { path: APP_ADAPTIVE_ICON_PATH, content: icon },
     ...(publishing ? publishFiles() : []),
     ...sources.map(({ path, code }) => ({ path, content: code })),
   ]

@@ -130,8 +130,15 @@ async function sendToExpo(project: Project, expoToken: string, easOwner: string)
 
   // Loaded after the identity is saved, so the files carry it.
   const { files } = await loadProjectExport(project)
-  const packageJson = files.find(({ path }) => path === "package.json")?.content ?? ""
-  const tarball = projectTarball(files.map((file) => (file.path === "app.json" ? { ...file, content: withProjectId(file.content, appId) } : file)))
+  const packageJsonFile = files.find(({ path }) => path === "package.json")?.content
+  const packageJson = typeof packageJsonFile === "string" ? packageJsonFile : ""
+  const tarball = projectTarball(
+    files.map((file) =>
+      file.path === "app.json" && typeof file.content === "string"
+        ? { ...file, content: withProjectId(file.content, appId) }
+        : file
+    )
+  )
   const easRunId = await startWorkflowRun(expoToken, { appId, accountId, workflow: webWorkflow(), tarball, easJson: EAS_JSON, packageJson })
   return { easRunId, targetUrl: `https://${domain}.expo.app` }
 }

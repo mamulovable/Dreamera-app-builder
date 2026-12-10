@@ -37,6 +37,8 @@ export type PublishStatus = {
   expo: { account: string } | null
   /** The version of the last build, to start the form from. */
   lastVersion: string | null
+  /** Preview of the home-screen icon. Null until one is uploaded; builds still get a branded fallback. */
+  iconUrl: string | null
   builds: AppBuildSummary[]
 }
 
