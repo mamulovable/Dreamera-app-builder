@@ -140,6 +140,7 @@ async function runBuildStepScoped(log: BuildLog, project: Project): Promise<bool
   if (changes?.data) {
     const { chunk, rest } = takeDataChunk(changes.data)
     log.emit({ type: "status", label: rest ? "Updating your app's data (next chunk)…" : "Updating your app's data…" })
+    await log.flush()
     noteBuilderCall("data", "Data update")
     const updated = await changeCollections(plan, chunk, { signal: log.signal, onDelta: streamWork })
     const collections = await fillGeneratedImages(project.id, updated.collections)

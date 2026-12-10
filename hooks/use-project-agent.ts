@@ -32,6 +32,10 @@ export type AgentState = {
   reasoning: string
   /** Live model output for non-screen build work (data, themes, components). */
   workStream: string
+  /** When the current activity started, for an elapsed timer in chat. */
+  activityStartedAt: number | null
+  /** Last time the build worker said it was still alive. */
+  lastPulseAt: number | null
   error: string | null
   /** True once a new session started here, which took the first prompt out of the chat. */
   sessionRestarted: boolean
@@ -64,7 +68,7 @@ function reducer(state: AgentState, action: Action): AgentState {
       }
     case "reconnect":
       // The agent replays what's in progress when we attach again.
-      return { ...state, streamingText: "", reasoning: "", workStream: "" }
+      return { ...state, streamingText: "", reasoning: "", workStream: "", activityStartedAt: null, lastPulseAt: null }
     case "fail":
       return {
         ...state,
@@ -73,10 +77,12 @@ function reducer(state: AgentState, action: Action): AgentState {
         streamingText: "",
         reasoning: "",
         workStream: "",
+        activityStartedAt: null,
+        lastPulseAt: null,
         messages: action.removeId ? state.messages.filter((m) => m.id !== action.removeId) : state.messages,
       }
     case "end":
-      return { ...state, busy: false, activity: null }
+      return { ...state, busy: false, activity: null, activityStartedAt: null }
     case "event":
       return applyEvent(state, action.event)
     case "theme":
@@ -86,7 +92,17 @@ function reducer(state: AgentState, action: Action): AgentState {
     case "backend-changed":
       return { ...state, backend: action.backend, plan: action.plan }
     case "new-session":
-      return { ...state, messages: [], streamingText: "", reasoning: "", workStream: "", error: null, sessionRestarted: true }
+      return {
+        ...state,
+        messages: [],
+        streamingText: "",
+        reasoning: "",
+        workStream: "",
+        activityStartedAt: null,
+        lastPulseAt: null,
+        error: null,
+        sessionRestarted: true,
+      }
     case "file-code":
       return {
         ...state,
@@ -112,16 +128,31 @@ function withActiveTheme(state: AgentState, activeThemeId: string): AgentState {
 }
 
 function applyEvent(state: AgentState, event: AgentEvent): AgentState {
+  const now = Date.now()
   switch (event.type) {
-    case "status":
-      // A new step label replaces the previous non-screen work stream.
-      return { ...state, activity: event.label, ...(event.label ? { workStream: "" } : {}) }
+    case "status": {
+      const changed = event.label !== state.activity
+      return {
+        ...state,
+        activity: event.label,
+        activityStartedAt: event.label ? (changed ? now : state.activityStartedAt ?? now) : null,
+        lastPulseAt: event.label ? now : state.lastPulseAt,
+        // Only a new step clears the stream; heartbeats must not wipe it.
+        ...(event.label && changed ? { workStream: "" } : {}),
+      }
+    }
+    case "pulse":
+      return { ...state, lastPulseAt: now }
     case "reasoning-delta":
-      return { ...state, reasoning: state.reasoning + event.delta }
+      return { ...state, reasoning: state.reasoning + event.delta, lastPulseAt: now }
     case "text-delta":
-      return { ...state, streamingText: state.streamingText + event.delta }
+      return { ...state, streamingText: state.streamingText + event.delta, lastPulseAt: now }
     case "work-delta":
-      return { ...state, workStream: state.workStream + event.delta }
+      return {
+        ...state,
+        workStream: event.delta ? state.workStream + event.delta : state.workStream,
+        lastPulseAt: now,
+      }
     case "message":
       return {
         ...state,
@@ -132,9 +163,10 @@ function applyEvent(state: AgentState, event: AgentEvent): AgentState {
         streamingText: "",
         reasoning: "",
         workStream: "",
+        activityStartedAt: null,
       }
     case "plan":
-      return { ...state, plan: event.plan, workStream: "" }
+      return { ...state, plan: event.plan, workStream: "", lastPulseAt: now }
     case "backend":
       return { ...state, backend: event.backend }
     case "secret-request":
@@ -148,6 +180,7 @@ function applyEvent(state: AgentState, event: AgentEvent): AgentState {
         ...state,
         screens: state.screens.map((s) => (s.id === event.screen.id ? event.screen : s)),
         ...(event.screen.status === "generating" ? { workStream: "" } : {}),
+        lastPulseAt: now,
       }
     case "code-delta":
       return {
@@ -155,9 +188,19 @@ function applyEvent(state: AgentState, event: AgentEvent): AgentState {
         screens: state.screens.map((s) =>
           s.id === event.screenId ? { ...s, code: (s.code ?? "") + event.delta } : s
         ),
+        lastPulseAt: now,
       }
     case "error":
-      return { ...state, error: event.message, activity: null, streamingText: "", reasoning: "", workStream: "" }
+      return {
+        ...state,
+        error: event.message,
+        activity: null,
+        streamingText: "",
+        reasoning: "",
+        workStream: "",
+        activityStartedAt: null,
+        lastPulseAt: null,
+      }
     case "upgrade":
     case "done":
       return state
@@ -207,6 +250,8 @@ export function useProjectAgent(
     streamingText: "",
     reasoning: "",
     workStream: "",
+    activityStartedAt: null,
+    lastPulseAt: null,
     error: null,
     sessionRestarted: false,
     secretRequest: null,
