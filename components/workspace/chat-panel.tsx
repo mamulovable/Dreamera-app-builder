@@ -116,7 +116,7 @@ export function ChatPanel({
   const dictationBaseRef = React.useRef<string | null>(null)
   const scrollRef = React.useRef<HTMLDivElement>(null)
   const following = React.useRef(true)
-  const { messages, status, busy, activity, streamingText, reasoning, error, screens, send, startNewSession, sessionRestarted } = agent
+  const { messages, status, busy, activity, streamingText, reasoning, workStream, error, screens, send, startNewSession, sessionRestarted } = agent
   const { refresh: refreshAccount } = useAuth()
   const [mode, setMode] = React.useState<AgentMode>(() => {
     const lastUser = messages.findLast((m) => m.role === "user")
@@ -177,7 +177,7 @@ export function ChatPanel({
   React.useEffect(() => {
     const el = scrollRef.current
     if (el && following.current) el.scrollTop = el.scrollHeight
-  }, [messages, streamingText, reasoning, activity, screens, error])
+  }, [messages, streamingText, reasoning, workStream, activity, screens, error])
 
   function planState(message: ChatMessage): PlanCardState {
     if (message.id !== latestPlanId) return "superseded"
@@ -469,14 +469,15 @@ export function ChatPanel({
             )
           })}
 
-          {(busy || streamingText || reasoning || showBuild) && (
+          {(busy || streamingText || reasoning || workStream || showBuild) && (
             <li className="flex gap-2.5">
               <AgentAvatar />
               <div className="min-w-0 flex-1 space-y-3 pt-1">
-                {reasoning && <Reasoning text={reasoning} active={busy && !streamingText} />}
+                {reasoning && <Reasoning text={reasoning} active={busy && !streamingText && !workStream} />}
                 {streamingText && <MessageText text={streamingText} streaming={busy} />}
+                {workStream && <WorkStream text={workStream} active={busy} />}
                 {showBuild && <BuildProgress screens={screens} />}
-                {busy && (activity || !streamingText) && (
+                {busy && (activity || (!streamingText && !workStream)) && (
                   <ActivityLine label={activity ?? "Working…"} />
                 )}
               </div>
@@ -862,6 +863,23 @@ function ActivityLine({ label }: { label: string }) {
         {label}
       </span>
     </p>
+  )
+}
+
+/** Live model output while updating data, themes, or shared components. */
+function WorkStream({ text, active }: { text: string; active: boolean }) {
+  const tail = text.length > 1200 ? text.slice(-1200) : text
+  return (
+    <div className="overflow-hidden rounded-xl border border-border/60 bg-muted/40">
+      <p className="flex items-center gap-1.5 border-b border-border/50 px-2.5 py-1.5 text-[11px] font-medium text-muted-foreground">
+        {active ? <Spinner className="size-3 text-brand" aria-hidden /> : null}
+        {active ? "Writing…" : "Written"}
+      </p>
+      <pre className="max-h-40 overflow-auto px-2.5 py-2 font-mono text-[10px] leading-relaxed text-muted-foreground whitespace-pre-wrap break-all">
+        {tail}
+        {active ? <span aria-hidden className="ml-0.5 inline-block h-2.5 w-1 animate-pulse rounded-sm bg-brand align-text-bottom" /> : null}
+      </pre>
+    </div>
   )
 }
 

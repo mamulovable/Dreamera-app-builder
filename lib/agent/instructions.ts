@@ -400,11 +400,14 @@ export const DATA_CHANGE_INSTRUCTIONS = `You are the AppForge data designer. A m
 
 # Output
 Reply with ONLY one JSON object, with no markdown code fence or explanation:
-{ "collections": [{ "name": string, "typeName": string, "fields": [${DATA_FIELD_SHAPE}], "items": [object], "shared": boolean }] }
+{ "collections": [{ "name": string, "typeName": string, "fields": [${DATA_FIELD_SHAPE}], "items": [object], "shared": boolean }], "continue": string | null }
 
 # Rules
-- Reply with every collection the app should have now, including the ones that don't change.
-- Built screens rely on what exists, so keep existing collections, fields, and records exactly as they are, and only add what the change needs. A new field needs a value on each existing record.
+- Return a patch, not a full reprint: only collections that are new or that this chunk changes. Unchanged collections are omitted and kept as they are.
+- For a changed collection, return new fields and only the records this chunk adds or updates (by id). Existing records you don't mention stay as they are.
+- Keep this reply small enough to finish quickly. Prefer one logical unit of work per reply (for example one lesson unit, one language's content, or a few related records) — at most about 25 new or updated records across all collections.
+- If more of "What's needed" remains after this chunk, set continue to a short instruction for only what's left. If this chunk finishes the request, set continue to null.
+- Built screens rely on what exists, so never rename or remove existing collections, fields, or records. A new field needs a value on each existing record you include for that collection.
 ${DATA_RULES}`
 
 export function dataChangePrompt(plan: AppPlan, change: string) {
@@ -414,7 +417,7 @@ ${plan.appName}: ${plan.summary}
 # Current collections
 ${JSON.stringify(plan.collections ?? [], null, 2)}
 
-# What's needed
+# What's needed (this chunk only — do not finish work listed in a later continue)
 ${change}
 
 Write the JSON object now.`

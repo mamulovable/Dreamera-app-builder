@@ -27,9 +27,11 @@ export async function runHtmlBuildStep(log: HtmlBuildLog, project: Project): Pro
   const plan = project.plan
   if (!plan) throw new Error(`Project ${project.id} has no plan to build.`)
 
+  const streamWork = (delta: string) => log.emit({ type: "work-delta", delta })
+
   if (!plan.site?.css || cssProblems(plan.site.css).length > 0) {
     log.emit({ type: "status", label: "Designing the site's styles…" })
-    const css = await generateSiteCss(plan, log.signal)
+    const css = await generateSiteCss(plan, log.signal, streamWork)
     if (cssProblems(css).length > 0) throw new Error("The stylesheet didn't come out usable.")
     await log.flush()
     const next = await mergePlan(project.id, { site: { css, js: plan.site?.js ?? "" } })
@@ -39,7 +41,7 @@ export async function runHtmlBuildStep(log: HtmlBuildLog, project: Project): Pro
 
   if (!plan.site.js || jsProblems(plan.site.js).length > 0) {
     log.emit({ type: "status", label: "Writing the site's interactions…" })
-    const js = await generateSiteJs(plan, log.signal)
+    const js = await generateSiteJs(plan, log.signal, streamWork)
     if (jsProblems(js).length > 0) throw new Error("The site script didn't come out usable.")
     await log.flush()
     const next = await mergePlan(project.id, { site: { css: plan.site.css, js } })

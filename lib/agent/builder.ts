@@ -7,7 +7,7 @@ import { mergePlan } from "@/lib/agent/changes"
 import { generateComponents, writeComponent } from "@/lib/agent/components"
 import { noteBuilderCall, withBuilderCall } from "@/lib/agent/call-scope"
 import { BUILDER_MODEL, activeBuilderModel, configureAgents } from "@/lib/agent/config"
-import { changeCollections, generateFoundation } from "@/lib/agent/foundation"
+import { changeCollections, generateFoundation, takeDataChunk } from "@/lib/agent/foundation"
 import { BUILDER_INSTRUCTIONS, WEB_BUILDER_INSTRUCTIONS, builderPrompt } from "@/lib/agent/instructions"
 import { BuildLostError, type BuildLog } from "@/lib/agent/builds"
 import { fatalScreenProblem, screenProblems, visibleCode } from "@/lib/agent/validate-screen"
@@ -122,10 +122,12 @@ async function runBuildStepScoped(log: BuildLog, project: Project): Promise<bool
   if (!plan) throw new Error(`Project ${project.id} has no plan to build.`)
   console.info(`Build ${log.buildId} is calling ${await activeBuilderModel()}.`)
 
+  const streamWork = (delta: string) => log.emit({ type: "work-delta", delta })
+
   if (!plan.themePackage || !plan.collections) {
     log.emit({ type: "status", label: "Designing your themes and sample data…" })
     noteBuilderCall("foundation", "Theme and data")
-    const foundation = await generateFoundation(plan)
+    const foundation = await generateFoundation(plan, { signal: log.signal, onDelta: streamWork })
     if (hasGeneratedImages(foundation.collections)) log.emit({ type: "status", label: "Generating your app's images…" })
     const next = { ...plan, ...foundation, collections: await fillGeneratedImages(project.id, foundation.collections) }
     await log.flush()
@@ -136,12 +138,19 @@ async function runBuildStepScoped(log: BuildLog, project: Project): Promise<bool
 
   const changes = plan.pendingChanges
   if (changes?.data) {
-    log.emit({ type: "status", label: "Updating your app's data…" })
+    const { chunk, rest } = takeDataChunk(changes.data)
+    log.emit({ type: "status", label: rest ? "Updating your app's data (next chunk)…" : "Updating your app's data…" })
     noteBuilderCall("data", "Data update")
-    const collections = await fillGeneratedImages(project.id, await changeCollections(plan, changes.data))
+    const updated = await changeCollections(plan, chunk, { signal: log.signal, onDelta: streamWork })
+    const collections = await fillGeneratedImages(project.id, updated.collections)
+    const remaining = [updated.continue, rest].filter(Boolean).join("\n\n") || null
     await log.flush()
-    const next = await mergePlan(project.id, { collections, pendingChanges: { ...changes, data: null } })
+    const next = await mergePlan(project.id, {
+      collections,
+      pendingChanges: { ...changes, data: remaining },
+    })
     log.emit({ type: "plan", plan: next })
+    // More data chunks, component edits, or screens still need their own steps.
     return true
   }
 
@@ -156,7 +165,10 @@ async function runBuildStepScoped(log: BuildLog, project: Project): Promise<bool
   if (!plan.components && !rows.some((row) => row.code)) {
     log.emit({ type: "status", label: "Building your reusable components…" })
     noteBuilderCall("component", "Shared components")
-    const components = await fillGeneratedImages(project.id, await generateComponents(plan))
+    const components = await fillGeneratedImages(
+      project.id,
+      await generateComponents(plan, { signal: log.signal, onDelta: streamWork })
+    )
     await log.flush()
     const next = await mergePlan(project.id, { components })
     log.emit({ type: "plan", plan: next })
@@ -171,7 +183,13 @@ async function runBuildStepScoped(log: BuildLog, project: Project): Promise<bool
     const current = library.find((component) => component.name === name)
     log.emit({ type: "status", label: `Updating ${componentLabel(name)}…` })
     noteBuilderCall("component", name)
-    const code = await fillGeneratedImages(project.id, await writeComponent(plan, { name, purpose }, current?.code ?? null, request))
+    const code = await fillGeneratedImages(
+      project.id,
+      await writeComponent(plan, { name, purpose }, current?.code ?? null, request, {
+        signal: log.signal,
+        onDelta: streamWork,
+      })
+    )
     await log.flush()
     const { [name]: _done, ...waiting } = changes.components!
     const next = await mergePlan(project.id, {

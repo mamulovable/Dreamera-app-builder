@@ -59,6 +59,12 @@ export class BuildLog {
     const last = this.pending.at(-1)
     if (event.type === "code-delta" && last?.type === "code-delta" && last.screenId === event.screenId) {
       this.pending[this.pending.length - 1] = { ...last, delta: last.delta + event.delta }
+    } else if (
+      (event.type === "work-delta" && last?.type === "work-delta") ||
+      (event.type === "text-delta" && last?.type === "text-delta") ||
+      (event.type === "reasoning-delta" && last?.type === "reasoning-delta")
+    ) {
+      this.pending[this.pending.length - 1] = { ...last, delta: last.delta + event.delta }
     } else {
       this.pending.push(event)
     }
@@ -232,8 +238,8 @@ export async function claimBuildStep(buildId: string, step: number, jobId: strin
 
 /**
  * Runs one claimed step to the end. The Jobs request that claimed it has already
- * been answered: CloudHike Free stops waiting at 300 seconds, and a model can
- * think for longer. Callers keep this promise alive in the server process.
+ * been answered (the worker returns at once and continues via after()/waitUntil).
+ * Callers keep this promise alive in the server process.
  */
 export async function executeBuildStep(
   build: { id: string; projectId: string },

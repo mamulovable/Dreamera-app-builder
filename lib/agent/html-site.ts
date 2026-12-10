@@ -152,14 +152,14 @@ async function writeFile(
   ])
 }
 
-export function generateSiteCss(plan: AppPlan, signal: AbortSignal) {
+export function generateSiteCss(plan: AppPlan, signal: AbortSignal, onDelta?: (delta: string) => void) {
   noteBuilderCall("page", "Styles")
-  return writeFile(cssAgent, `${planBrief(plan)}\n\nWrite styles.css now.`, cssProblems, signal)
+  return writeFile(cssAgent, `${planBrief(plan)}\n\nWrite styles.css now.`, cssProblems, signal, onDelta)
 }
 
-export function generateSiteJs(plan: AppPlan, signal: AbortSignal) {
+export function generateSiteJs(plan: AppPlan, signal: AbortSignal, onDelta?: (delta: string) => void) {
   noteBuilderCall("page", "Script")
-  return writeFile(jsAgent, `${planBrief(plan)}\n\nWrite site.js now.`, jsProblems, signal)
+  return writeFile(jsAgent, `${planBrief(plan)}\n\nWrite site.js now.`, jsProblems, signal, onDelta)
 }
 
 export function generateHtmlPage(
