@@ -30,6 +30,8 @@ export type AgentState = {
   /** The reply being written, before it's saved. */
   streamingText: string
   reasoning: string
+  /** Live model output for non-screen build work (data, themes, components). */
+  workStream: string
   error: string | null
   /** True once a new session started here, which took the first prompt out of the chat. */
   sessionRestarted: boolean
@@ -62,7 +64,7 @@ function reducer(state: AgentState, action: Action): AgentState {
       }
     case "reconnect":
       // The agent replays what's in progress when we attach again.
-      return { ...state, streamingText: "", reasoning: "" }
+      return { ...state, streamingText: "", reasoning: "", workStream: "" }
     case "fail":
       return {
         ...state,
@@ -70,6 +72,7 @@ function reducer(state: AgentState, action: Action): AgentState {
         activity: null,
         streamingText: "",
         reasoning: "",
+        workStream: "",
         messages: action.removeId ? state.messages.filter((m) => m.id !== action.removeId) : state.messages,
       }
     case "end":
@@ -83,7 +86,7 @@ function reducer(state: AgentState, action: Action): AgentState {
     case "backend-changed":
       return { ...state, backend: action.backend, plan: action.plan }
     case "new-session":
-      return { ...state, messages: [], streamingText: "", reasoning: "", error: null, sessionRestarted: true }
+      return { ...state, messages: [], streamingText: "", reasoning: "", workStream: "", error: null, sessionRestarted: true }
     case "file-code":
       return {
         ...state,
@@ -111,11 +114,14 @@ function withActiveTheme(state: AgentState, activeThemeId: string): AgentState {
 function applyEvent(state: AgentState, event: AgentEvent): AgentState {
   switch (event.type) {
     case "status":
-      return { ...state, activity: event.label }
+      // A new step label replaces the previous non-screen work stream.
+      return { ...state, activity: event.label, ...(event.label ? { workStream: "" } : {}) }
     case "reasoning-delta":
       return { ...state, reasoning: state.reasoning + event.delta }
     case "text-delta":
       return { ...state, streamingText: state.streamingText + event.delta }
+    case "work-delta":
+      return { ...state, workStream: state.workStream + event.delta }
     case "message":
       return {
         ...state,
@@ -125,9 +131,10 @@ function applyEvent(state: AgentState, event: AgentEvent): AgentState {
           : [...state.messages, event.message],
         streamingText: "",
         reasoning: "",
+        workStream: "",
       }
     case "plan":
-      return { ...state, plan: event.plan }
+      return { ...state, plan: event.plan, workStream: "" }
     case "backend":
       return { ...state, backend: event.backend }
     case "secret-request":
@@ -140,6 +147,7 @@ function applyEvent(state: AgentState, event: AgentEvent): AgentState {
       return {
         ...state,
         screens: state.screens.map((s) => (s.id === event.screen.id ? event.screen : s)),
+        ...(event.screen.status === "generating" ? { workStream: "" } : {}),
       }
     case "code-delta":
       return {
@@ -149,7 +157,7 @@ function applyEvent(state: AgentState, event: AgentEvent): AgentState {
         ),
       }
     case "error":
-      return { ...state, error: event.message, activity: null, streamingText: "", reasoning: "" }
+      return { ...state, error: event.message, activity: null, streamingText: "", reasoning: "", workStream: "" }
     case "upgrade":
     case "done":
       return state
@@ -198,6 +206,7 @@ export function useProjectAgent(
     activity: null,
     streamingText: "",
     reasoning: "",
+    workStream: "",
     error: null,
     sessionRestarted: false,
     secretRequest: null,

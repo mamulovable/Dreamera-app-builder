@@ -1,4 +1,4 @@
-import { Agent, assistant, run, user, type AgentInputItem } from "@openai/agents"
+import { Agent, assistant, user, type AgentInputItem } from "@openai/agents"
 import { z } from "zod"
 
 import { COMPONENT_NAME, type AppComponent, type AppPlan } from "@/lib/agent-protocol"
@@ -11,6 +11,7 @@ import {
   componentLibraryPrompt,
   componentPrompt,
 } from "@/lib/agent/instructions"
+import { streamRunText, type StreamHandlers } from "@/lib/agent/stream-run"
 import { componentProblems, visibleCode } from "@/lib/agent/validate-screen"
 
 const libraryAgent = new Agent({
@@ -75,15 +76,14 @@ function checkLibrary(components: AppComponent[]) {
  * build: it keeps the components that came out right, which may be none, and
  * screens draw the rest themselves.
  */
-export async function generateComponents(plan: AppPlan): Promise<AppComponent[]> {
+export async function generateComponents(plan: AppPlan, handlers?: StreamHandlers): Promise<AppComponent[]> {
   const prompt = user(componentLibraryPrompt(plan))
   let input: AgentInputItem[] = [prompt]
   let best: AppComponent[] = []
   const agent = isWebPlan(plan) ? webLibraryAgent : libraryAgent
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     try {
-      const result = await run(agent, input)
-      const text = String(result.finalOutput ?? "")
+      const text = await streamRunText(agent, input, handlers)
       const json = text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1)
       const { accepted, problems } = checkLibrary(librarySchema.parse(JSON.parse(json)).components)
       if (accepted.length > best.length) best = accepted
@@ -108,7 +108,8 @@ export async function writeComponent(
   plan: AppPlan,
   component: Pick<AppComponent, "name" | "purpose">,
   current: string | null,
-  request: string
+  request: string,
+  handlers?: StreamHandlers
 ) {
   const library = plan.components ?? []
   const position = library.findIndex((other) => other.name === component.name)
@@ -119,8 +120,8 @@ export async function writeComponent(
   const agent = isWebPlan(plan) ? webComponentAgent : componentAgent
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     try {
-      const result = await run(agent, input)
-      const code = `${visibleCode(String(result.finalOutput ?? "")).trim()}\n`
+      const text = await streamRunText(agent, input, handlers)
+      const code = `${visibleCode(text).trim()}\n`
       const problems = componentProblems(code, component.name, earlier.map((other) => other.name), `${current ?? ""}\n${request}`)
       if (problems.length === 0) return code
       input = [

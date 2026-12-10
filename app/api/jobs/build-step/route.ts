@@ -1,16 +1,16 @@
-import { NextResponse } from "next/server"
+import { after, NextResponse } from "next/server"
 
 import { claimBuildStep, executeBuildStep } from "@/lib/agent/builds"
 import { originFromRequest, verifyJobSignature } from "@/lib/jobs"
 
 // CloudHike Free closes the run if this answer takes more than 300 seconds.
-// The step itself keeps running after the answer, so this only has to claim the step.
+// Claim and answer at once; the step continues via after()/waitUntil.
 export const maxDuration = 300
 
 /**
  * Claims one step of a build. Called by CloudHike Jobs, not the browser.
  * The answer goes back at once. The model keeps working in this process, so a
- * slow one can think past the 300 second limit on the free plan.
+ * slow one can think past the 300 second Jobs timeout on the free plan.
  */
 export async function POST(request: Request) {
   const raw = await request.text()
@@ -23,9 +23,13 @@ export async function POST(request: Request) {
   if (!claimed) return NextResponse.json({ skipped: true })
 
   const work = executeBuildStep(claimed.build, claimed.log, step, originFromRequest(request))
-  // A serverless host drops work that is still going when the answer is sent, so it waits.
-  if (process.env.VERCEL) await work
-  else void work.catch((error) => console.error(`Build ${buildId} step ${step} failed`, error))
+  // Answer CloudHike immediately. On Vercel, after() keeps the invocation alive
+  // (waitUntil). Awaiting the model here used to hit Jobs' 300s response timeout.
+  if (process.env.VERCEL) {
+    after(() => work)
+  } else {
+    void work.catch((error) => console.error(`Build ${buildId} step ${step} failed`, error))
+  }
 
   return NextResponse.json({ accepted: true })
 }
