@@ -116,22 +116,8 @@ export function ChatPanel({
   const dictationBaseRef = React.useRef<string | null>(null)
   const scrollRef = React.useRef<HTMLDivElement>(null)
   const following = React.useRef(true)
-  const {
-    messages,
-    status,
-    busy,
-    activity,
-    streamingText,
-    reasoning,
-    workStream,
-    activityStartedAt,
-    lastPulseAt,
-    error,
-    screens,
-    send,
-    startNewSession,
-    sessionRestarted,
-  } = agent
+  const { messages, status, busy, activity, streamingText, reasoning, workStream, error, screens, send, startNewSession, sessionRestarted } =
+    agent
   const { refresh: refreshAccount } = useAuth()
   const [mode, setMode] = React.useState<AgentMode>(() => {
     const lastUser = messages.findLast((m) => m.role === "user")
@@ -492,16 +478,9 @@ export function ChatPanel({
                 {streamingText && <MessageText text={streamingText} streaming={busy} />}
                 {showBuild && <BuildProgress screens={screens} />}
                 {busy && (activity || (!streamingText && !workStream)) && (
-                  <ActivityLine
-                    label={activity ?? "Working…"}
-                    startedAt={activityStartedAt}
-                    lastPulseAt={lastPulseAt}
-                    hasStream={Boolean(workStream || streamingText)}
-                  />
+                  <ActivityLine label={friendlyActivity(activity) ?? "Working…"} />
                 )}
-                {(workStream || showsWorkStream(activity)) && (
-                  <WorkStream text={workStream} active={busy} waiting={!workStream && busy} />
-                )}
+                {workStream ? <WorkStream text={workStream} active={busy} /> : null}
               </div>
             </li>
           )}
@@ -876,81 +855,52 @@ function AgentAvatar() {
   )
 }
 
-/** Steps that stream into the Writing panel instead of a screen file. */
-function showsWorkStream(activity: string | null) {
-  if (!activity) return false
-  return /Updating your app's data|Designing your themes|Building your reusable|Updating |Designing the site|Writing the site/i.test(
-    activity
-  )
-}
-
-function formatElapsed(ms: number) {
-  const seconds = Math.max(0, Math.floor(ms / 1000))
-  if (seconds < 60) return `${seconds}s`
-  return `${Math.floor(seconds / 60)}m ${seconds % 60}s`
+/** Calm product copy for build status labels that used to sound technical. */
+function friendlyActivity(label: string | null) {
+  if (!label) return null
+  if (/Updating your app's data/i.test(label)) return "Adding your content…"
+  if (/Designing your themes/i.test(label)) return "Choosing colors and themes…"
+  if (/Building your reusable/i.test(label)) return "Building shared pieces…"
+  if (/Designing the site's styles/i.test(label)) return "Designing the look…"
+  if (/Writing the site's interactions/i.test(label)) return "Adding interactions…"
+  if (/^Updating /.test(label)) return label.replace(/\…$/, "").replace(/^Updating /, "Updating ") + "…"
+  return label
 }
 
 /** What the agent is doing right now, with a shimmer so it reads as live. */
-function ActivityLine({
-  label,
-  startedAt,
-  lastPulseAt,
-  hasStream,
-}: {
-  label: string
-  startedAt: number | null
-  lastPulseAt: number | null
-  hasStream: boolean
-}) {
-  const [now, setNow] = React.useState(() => Date.now())
-  React.useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1000)
-    return () => clearInterval(timer)
-  }, [])
-  const elapsed = startedAt ? formatElapsed(now - startedAt) : null
-  const pulseAge = lastPulseAt ? now - lastPulseAt : null
-  const alive = pulseAge !== null && pulseAge < 20_000
-  const quiet = !hasStream && (pulseAge === null || pulseAge < 20_000)
-
+function ActivityLine({ label }: { label: string }) {
   return (
-    <div className="space-y-1">
-      <p role="status" className="flex items-center gap-2 text-sm">
-        <Spinner className="size-3.5 text-brand" aria-hidden />
-        <span className="animate-shimmer bg-linear-to-r from-neutral-500 via-brand to-neutral-500 bg-size-[200%_auto] bg-clip-text text-transparent [animation-duration:2.5s]">
-          {label}
-        </span>
-        {elapsed ? <span className="text-xs text-muted-foreground tabular-nums">{elapsed}</span> : null}
-      </p>
-      {alive ? (
-        <p className="pl-5.5 text-[11px] text-muted-foreground">
-          {quiet ? "Still working — waiting on the model…" : "Build worker is live"}
-        </p>
-      ) : lastPulseAt ? (
-        <p className="pl-5.5 text-[11px] text-amber-700 dark:text-amber-400">No heartbeat for a bit — checking if it stalled…</p>
-      ) : null}
-    </div>
+    <p role="status" className="flex items-center gap-2 text-sm">
+      <Spinner className="size-3.5 text-brand" aria-hidden />
+      <span className="animate-shimmer bg-linear-to-r from-neutral-500 via-brand to-neutral-500 bg-size-[200%_auto] bg-clip-text text-transparent [animation-duration:2.5s]">
+        {label}
+      </span>
+    </p>
   )
 }
 
-/** Live model output while updating data, themes, or shared components. */
-function WorkStream({ text, active, waiting }: { text: string; active: boolean; waiting?: boolean }) {
+/** Live model output while updating data, themes, or shared components. Collapsed details, not the main status. */
+function WorkStream({ text, active }: { text: string; active: boolean }) {
+  const [open, setOpen] = React.useState(false)
   const tail = text.length > 1200 ? text.slice(-1200) : text
   return (
     <div className="overflow-hidden rounded-xl border border-border/60 bg-muted/40">
-      <p className="flex items-center gap-1.5 border-b border-border/50 px-2.5 py-1.5 text-[11px] font-medium text-muted-foreground">
+      <button
+        type="button"
+        onClick={() => setOpen((value) => !value)}
+        aria-expanded={open}
+        className="flex w-full items-center gap-1.5 px-2.5 py-1.5 text-left text-[11px] font-medium text-muted-foreground hover:text-foreground"
+      >
         {active ? <Spinner className="size-3 text-brand" aria-hidden /> : null}
-        {waiting ? "Waiting for the model…" : active ? "Writing…" : "Written"}
-      </p>
-      {waiting && !text ? (
-        <p className="px-2.5 py-3 text-[11px] leading-relaxed text-muted-foreground">
-          The worker is running. Output appears here as soon as the model starts writing this chunk.
-        </p>
-      ) : (
-        <pre className="max-h-40 overflow-auto px-2.5 py-2 font-mono text-[10px] leading-relaxed text-muted-foreground whitespace-pre-wrap break-all">
+        <span className="flex-1">{active ? "Details" : "Details from this step"}</span>
+        <ChevronDownIcon className={cn("size-3.5 transition-transform", open && "rotate-180")} />
+      </button>
+      {open ? (
+        <pre className="max-h-40 overflow-auto border-t border-border/50 px-2.5 py-2 font-mono text-[10px] leading-relaxed text-muted-foreground whitespace-pre-wrap break-all">
           {tail}
           {active ? <span aria-hidden className="ml-0.5 inline-block h-2.5 w-1 animate-pulse rounded-sm bg-brand align-text-bottom" /> : null}
         </pre>
-      )}
+      ) : null}
     </div>
   )
 }

@@ -42,10 +42,10 @@ function header(path: string, size: number) {
   return block
 }
 
-export function projectTarball(files: { path: string; content: string }[]) {
+export function projectTarball(files: { path: string; content: string | Uint8Array }[]) {
   const parts: Buffer[] = []
   for (const { path, content } of files) {
-    const body = Buffer.from(content, "utf8")
+    const body = typeof content === "string" ? Buffer.from(content, "utf8") : Buffer.from(content)
     parts.push(header(`project/${path}`, body.length), body, Buffer.alloc((BLOCK - (body.length % BLOCK)) % BLOCK))
   }
   // Two empty blocks end an archive.

@@ -79,3 +79,17 @@ export async function getObjectUrl(key: string, expiresInSeconds = 60 * 60) {
     expiresIn: expiresInSeconds,
   })
 }
+
+/** The object bytes, for packing into an export. Data URLs are decoded without hitting storage. */
+export async function getObjectBytes(key: string): Promise<Uint8Array> {
+  if (key.startsWith("data:")) {
+    const match = /^data:([^;,]+)?(;base64)?,([\s\S]*)$/.exec(key)
+    if (!match) throw new Error("Invalid data URL.")
+    const [, , base64, data] = match
+    return Uint8Array.from(Buffer.from(decodeURIComponent(data), base64 ? "base64" : "utf8"))
+  }
+  const response = await getClient().send(new GetObjectCommand({ Bucket: getBucket(), Key: key }))
+  const bytes = await response.Body?.transformToByteArray()
+  if (!bytes) throw new Error("That file was empty.")
+  return bytes
+}

@@ -7,6 +7,7 @@ import { toProjectScreen } from "@/lib/agent-protocol"
 import { activeBuild } from "@/lib/agent/builds"
 import { getRun } from "@/lib/agent/runs"
 import { exportedProjectFiles, projectSlug, type ExportedFile } from "@/lib/generated-app/export-project"
+import { getObjectBytes } from "@/lib/storage"
 
 export const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -47,10 +48,18 @@ export async function loadProjectExport(project: Project): Promise<LoadedExport>
   }
   const name = project.plan?.appName || project.title
   const [publishing] = await db.select().from(projectPublishing).where(eq(projectPublishing.projectId, project.id))
+  let iconPng: Uint8Array | null = null
+  if (project.iconStorageKey) {
+    try {
+      iconPng = await getObjectBytes(project.iconStorageKey)
+    } catch (error) {
+      console.error(`Loading the app icon for ${project.id} failed`, error)
+    }
+  }
   return {
     name,
     slug: projectSlug(name),
-    files: exportedProjectFiles(project, projectScreens, publishing),
+    files: exportedProjectFiles(project, projectScreens, publishing, iconPng),
     screenNames: Object.fromEntries(projectScreens.map((screen) => [screen.filePath, screen.name])),
   }
 }
