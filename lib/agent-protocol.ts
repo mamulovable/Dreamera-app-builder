@@ -344,6 +344,8 @@ export type AgentEvent =
   | { type: "text-delta"; delta: string }
   /** Live model output for non-screen build work (data, themes, components). */
   | { type: "work-delta"; delta: string }
+  /** The build process is still alive while the model is quiet. */
+  | { type: "pulse" }
   /** The finished assistant reply, as saved. Ends the streamed text. */
   | { type: "message"; message: ChatMessage }
   | { type: "plan"; plan: AppPlan }

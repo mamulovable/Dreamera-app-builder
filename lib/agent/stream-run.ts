@@ -16,9 +16,16 @@ export async function streamRunText(
 ) {
   const result = await run(agent, input, { stream: true, signal: options?.signal })
   let raw = ""
+  let started = false
   for await (const event of result) {
+    // Any stream activity means the model is working, even before the first text token.
+    if (!started) {
+      started = true
+      options?.onDelta?.("")
+    }
     if (event.type !== "raw_model_stream_event" || event.data.type !== "output_text_delta") continue
     const delta = event.data.delta
+    if (!delta) continue
     raw += delta
     options?.onDelta?.(delta)
   }

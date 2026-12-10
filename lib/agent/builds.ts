@@ -19,7 +19,8 @@ const RECONCILE_MS = 10_000
 // updatedAt fresh while the model is still thinking. A longer gap means the
 // process stopped before it queued the next step.
 const STALLED_MS = 60_000
-const HEARTBEAT_MS = 15_000
+/** How often the worker tells followers it is still alive while the model is quiet. */
+const HEARTBEAT_MS = 5_000
 
 // A failed step is safe to run again: finished screens are kept.
 const JOB_RETRIES = 2
@@ -65,6 +66,8 @@ export class BuildLog {
       (event.type === "reasoning-delta" && last?.type === "reasoning-delta")
     ) {
       this.pending[this.pending.length - 1] = { ...last, delta: last.delta + event.delta }
+    } else if (event.type === "pulse" && last?.type === "pulse") {
+      // One pending pulse is enough; the next flush already proves the worker is alive.
     } else {
       this.pending.push(event)
     }
@@ -91,12 +94,16 @@ export class BuildLog {
 
   /**
    * While a model is only thinking it writes nothing, and the Jobs run is already
-   * finished. This keeps that quiet stretch from looking like a stalled build.
+   * finished. Pulses reach the browser so a quiet step still looks alive; touch()
+   * keeps reconcile from treating the build as stalled.
    */
   keepAlive() {
-    const timer = setInterval(() => {
+    const beat = () => {
+      this.emit({ type: "pulse" })
       this.touch().catch((error) => console.error("Build heartbeat failed", error))
-    }, HEARTBEAT_MS)
+    }
+    beat()
+    const timer = setInterval(beat, HEARTBEAT_MS)
     return () => clearInterval(timer)
   }
 
