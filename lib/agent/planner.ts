@@ -29,6 +29,8 @@ import { getBackendStatus, setUpBackend } from "@/lib/cloudhike/backend"
 import { buildCost, PLANS } from "@/lib/plans"
 import { DocsFetchError, fetchPublicDocs } from "@/lib/fetch-docs"
 import { listSecretNames, normalizeSecretName } from "@/lib/project-secrets"
+import { isPowerId, POWER_IDS } from "@/lib/powers/protocol"
+import { listPowerStatuses } from "@/lib/powers/store"
 import { isHtmlWebsite, MAX_PROJECT_NAME_LENGTH } from "@/lib/projects"
 import { HEX_COLOR, themeFromDesign } from "@/lib/themes"
 
@@ -488,7 +490,7 @@ const requestSecretSchema = z.object({
 const requestSecret = tool<typeof requestSecretSchema, PlannerContext>({
   name: "request_secret",
   description:
-    "Open the API keys dialog for a third-party key (weather, maps, etc.). Use proactively when the app needs live external data — even if they didn't ask for an API. Never ask them to paste the key in chat. You never receive the value.",
+    "Open the API keys dialog for a third-party key (weather, maps, etc.). Never use this for Supabase, Resend, Paystack, payments, transactional email, or database — use request_power instead. Never ask them to paste the key in chat. You never receive the value.",
   parameters: requestSecretSchema,
   async execute({ name, label, reason }, runContext) {
     const ctx = runContext!.context
@@ -498,6 +500,11 @@ const requestSecret = tool<typeof requestSecretSchema, PlannerContext>({
     const normalized = normalizeSecretName(name)
     if (!normalized) {
       return "Key name rejected. Use an uppercase name like OPENWEATHER_API_KEY (letters, numbers, underscores)."
+    }
+    if (
+      /SUPABASE|RESEND|PAYSTACK|STRIPE|DATABASE_URL|POSTGRES|SMTP|MAILGUN|SENDGRID|FLUTTERWAVE/.test(normalized)
+    ) {
+      return "That belongs under Powers, not Keys. Call request_power with supabase, resend, or paystack instead."
     }
     const existing = await listSecretNames(ctx.projectId)
     if (existing.some((secret) => secret.name === normalized)) {
@@ -509,6 +516,58 @@ const requestSecret = tool<typeof requestSecretSchema, PlannerContext>({
       label: label.trim() || normalized,
     })
     return `The API keys dialog is open for ${normalized} (${reason.trim() || "external API"}). In your reply, give a short get-the-key guide (provider site / signup / copy key / paste under Keys). Never ask them to paste it in chat. After they save it, call update_app so screens use callExternalApi from "@/lib/external" with secretName ${normalized}. Prefer fetch_docs on the provider docs before inventing endpoints.`
+  },
+})
+
+const listPowersTool = tool<z.ZodObject<Record<string, never>>, PlannerContext>({
+  name: "list_powers",
+  description:
+    "List installed Powers for this app (Supabase database, Resend email, Paystack payments). Prefer this over Keys for those features.",
+  parameters: z.object({}),
+  async execute(_input, runContext) {
+    const ctx = runContext!.context
+    const powers = await listPowerStatuses(ctx.projectId)
+    return powers
+      .map((power) => {
+        const detail = power.state === "connected" ? power.summary || "connected" : power.state
+        return `${power.id}: ${detail}`
+      })
+      .join("\n")
+  },
+})
+
+const requestPowerSchema = z.object({
+  powerId: z.enum(POWER_IDS).describe("supabase | resend | paystack"),
+  reason: z.string().describe("One sentence why this app needs the Power"),
+})
+
+const requestPower = tool<typeof requestPowerSchema, PlannerContext>({
+  name: "request_power",
+  description:
+    "Open the Powers dialog so the person can connect Supabase (database), Resend (transactional email), or Paystack (payments). Never use Keys/request_secret for these. Never ask them to paste credentials in chat.",
+  parameters: requestPowerSchema,
+  async execute({ powerId, reason }, runContext) {
+    const ctx = runContext!.context
+    if (!isPowerId(powerId)) return "Unknown Power. Use supabase, resend, or paystack."
+    const powers = await listPowerStatuses(ctx.projectId)
+    const current = powers.find((power) => power.id === powerId)
+    if (current?.state === "connected") {
+      return `${powerId} Power is already connected${current.summary ? ` (${current.summary})` : ""}. Wire the app with helpers from "@/lib/powers" via update_app.`
+    }
+    if (current?.state === "needs_project") {
+      ctx.run.emit({ type: "power-request", powerId })
+      return "Supabase MCP is signed in but no project is bound yet. The Powers dialog is open — ask them to pick a Supabase project."
+    }
+    ctx.run.emit({ type: "power-request", powerId })
+    const guides: Record<typeof powerId, string> = {
+      supabase:
+        "Tell them to click Connect with Supabase MCP, approve access in Supabase's UI, then pick a project if asked.",
+      resend:
+        "Tell them to open Powers → Resend, paste an API key (re_…) and from email in Dreamera's connect UI (not in chat).",
+      paystack:
+        "Tell them to open Powers → Paystack, paste secret + public keys in Dreamera's connect UI (not in chat).",
+    }
+    return `The Powers dialog is open for ${powerId} (${reason.trim() || "app feature"}). ${guides[powerId]} After it's connected, call update_app so screens use "@/lib/powers".`
   },
 })
 
@@ -538,18 +597,42 @@ const fetchDocs = tool<typeof fetchDocsSchema, PlannerContext>({
 function toolsForTurn(ctx: PlannerContext) {
   if (ctx.mode === "chat") {
     const hasFiles = ctx.builtScreens > 0 || Boolean(ctx.plan?.components?.length) || Boolean(ctx.plan?.site?.css)
-    return hasFiles ? [readProjectFile, listSecretNamesTool, fetchDocs] : [listSecretNamesTool, fetchDocs]
+    return hasFiles
+      ? [readProjectFile, listPowersTool, listSecretNamesTool, fetchDocs]
+      : [listPowersTool, listSecretNamesTool, fetchDocs]
   }
   if (ctx.mode === "plan") {
     if (ctx.builtScreens === 0) {
       if (!ctx.plan && !ctx.justAnsweredQuestions) {
         return [askPlanQuestions]
       }
-      return ctx.plan ? [proposePlan, askPlanQuestions, confirmPlan, fetchDocs] : [proposePlan, askPlanQuestions, fetchDocs]
+      return ctx.plan
+        ? [proposePlan, askPlanQuestions, confirmPlan, listPowersTool, requestPower, fetchDocs]
+        : [proposePlan, askPlanQuestions, listPowersTool, requestPower, fetchDocs]
     }
-    return [askPlanQuestions, proposeChangePlan, readProjectFile, listSecretNamesTool, requestSecret, fetchDocs]
+    return [
+      askPlanQuestions,
+      proposeChangePlan,
+      readProjectFile,
+      listPowersTool,
+      requestPower,
+      listSecretNamesTool,
+      requestSecret,
+      fetchDocs,
+    ]
   }
-  return [proposePlan, confirmPlan, updateApp, setTheme, setupBackend, listSecretNamesTool, requestSecret, fetchDocs]
+  return [
+    proposePlan,
+    confirmPlan,
+    updateApp,
+    setTheme,
+    setupBackend,
+    listPowersTool,
+    requestPower,
+    listSecretNamesTool,
+    requestSecret,
+    fetchDocs,
+  ]
 }
 
 const TOOL_STATUS: Record<string, string> = {
@@ -563,6 +646,8 @@ const TOOL_STATUS: Record<string, string> = {
   read_project_file: "Inspecting project files…",
   list_secret_names: "Checking stored API keys…",
   request_secret: "Asking for an API key…",
+  list_powers: "Checking Powers…",
+  request_power: "Opening Powers…",
   fetch_docs: "Reading API documentation…",
 }
 

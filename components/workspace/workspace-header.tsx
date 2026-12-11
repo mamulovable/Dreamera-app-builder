@@ -14,6 +14,7 @@ import {
   KeyRoundIcon,
   Loader2Icon,
   PencilIcon,
+  PlugZapIcon,
   RocketIcon,
   Share2Icon,
   SmartphoneIcon,
@@ -58,11 +59,13 @@ export function WorkspaceHeader({
   onRenamed,
   onOpenBackend,
   onOpenAi,
+  onOpenPowers,
   onOpenSecrets,
   onShare,
   onDownload,
   onPushToGitHub,
   onPublish,
+  powersConnected = 0,
 }: {
   projectId: string
   name: string
@@ -80,11 +83,14 @@ export function WorkspaceHeader({
   onRenamed?: (name: string) => void
   onOpenBackend: () => void
   onOpenAi: () => void
+  onOpenPowers: () => void
   onOpenSecrets: () => void
   onShare: () => void
   onDownload: () => void
   onPushToGitHub: () => void
   onPublish: () => void
+  /** How many Powers are connected — shown as a small cue on the button. */
+  powersConnected?: number
 }) {
   const statusStyle = STATUS_STYLES[status]
   const canRename = !readOnly && !busy && status !== "building"
@@ -138,6 +144,27 @@ export function WorkspaceHeader({
 
         {!readOnly && showAi && <AiButton enabled={aiEnabled} onClick={onOpenAi} />}
         {!readOnly && <BackendButton backend={backend} onClick={onOpenBackend} />}
+        {!readOnly && (
+          <Button
+            type="button"
+            variant="ghost"
+            className={cn(
+              "h-8 rounded-full px-2.5 hover:bg-muted/60",
+              powersConnected > 0 ? "text-brand-dark" : "text-muted-foreground hover:text-foreground"
+            )}
+            title="Powers — database, email, payments"
+            aria-label="Powers"
+            onClick={onOpenPowers}
+          >
+            <PlugZapIcon className="size-4" />
+            <span className="hidden lg:inline">Powers</span>
+            {powersConnected > 0 && (
+              <span className="hidden rounded-full bg-brand/10 px-1.5 py-0.5 text-[10px] font-semibold text-brand-dark sm:inline">
+                {powersConnected}
+              </span>
+            )}
+          </Button>
+        )}
         {!readOnly && (
           <Button
             type="button"

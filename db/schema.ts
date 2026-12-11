@@ -283,6 +283,49 @@ export const projectBackends = pgTable("project_backends", {
     .$onUpdate(() => new Date()),
 });
 
+export const powerState = pgEnum("power_state", ["disconnected", "needs_project", "connected", "error"]);
+
+/**
+ * Installed Powers for a generated app (Supabase MCP, Resend, Paystack, …).
+ * Secrets and OAuth tokens are sealed; `config` holds only non-secret public fields.
+ */
+export const projectPowers = pgTable(
+  "project_powers",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    /** Catalog id: supabase | resend | paystack */
+    powerId: text("power_id").notNull(),
+    state: powerState("state").default("disconnected").notNull(),
+    /** Sealed JSON credentials for Dreamera-wrapped Powers (Resend, Paystack). */
+    credentials: text("credentials"),
+    /** Sealed OAuth access token (Supabase MCP). */
+    accessToken: text("access_token"),
+    /** Sealed OAuth refresh token. */
+    refreshToken: text("refresh_token"),
+    tokenExpiresAt: timestamp("token_expires_at"),
+    oauthClientId: text("oauth_client_id"),
+    /** Sealed OAuth client secret from dynamic registration. */
+    oauthClientSecret: text("oauth_client_secret"),
+    mcpUrl: text("mcp_url"),
+    /** Non-secret config: project URL, anon key, from email, public key, … */
+    config: jsonb("config").$type<Record<string, string>>().default({}).notNull(),
+    error: text("error"),
+    connectedAt: timestamp("connected_at"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at")
+      .defaultNow()
+      .notNull()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [
+    uniqueIndex("project_powers_project_id_power_id_idx").on(table.projectId, table.powerId),
+    index("project_powers_project_id_idx").on(table.projectId),
+  ]
+);
+
 /**
  * Third-party API keys for a generated app. Values are sealed; names are what
  * the workspace, agent, and admin see. Used by Dreamera's external proxy so the

@@ -356,6 +356,8 @@ export type AgentEvent =
   | { type: "backend"; backend: BackendStatus }
   /** Opens the API keys dialog so the person can paste a named secret (never in chat). */
   | { type: "secret-request"; name: string; label: string }
+  /** Opens the Powers dialog focused on one Power (supabase | resend | paystack). */
+  | { type: "power-request"; powerId: "supabase" | "resend" | "paystack" }
   | { type: "error"; message: string }
   /** The person hit a plan limit, so they're shown what upgrading gets them. */
   | { type: "upgrade"; reason: UpgradeReason }

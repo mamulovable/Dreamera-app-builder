@@ -12,12 +12,55 @@ export function missingIconStorageColumn(error: unknown) {
 }
 
 /**
- * Adds columns this build expects that an older CloudHike database may not have.
+ * Adds columns/tables this build expects that an older CloudHike database may not have.
  * Safe to call often: `IF NOT EXISTS` and a process-wide promise.
  */
 export function ensureProjectSchema() {
   ensuring ??= db
     .execute(sql`ALTER TABLE "projects" ADD COLUMN IF NOT EXISTS "icon_storage_key" text`)
+    .then(() =>
+      db.execute(sql`
+        DO $$ BEGIN
+          CREATE TYPE "public"."power_state" AS ENUM ('disconnected', 'needs_project', 'connected', 'error');
+        EXCEPTION
+          WHEN duplicate_object THEN null;
+        END $$;
+      `)
+    )
+    .then(() =>
+      db.execute(sql`
+        CREATE TABLE IF NOT EXISTS "project_powers" (
+          "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+          "project_id" uuid NOT NULL REFERENCES "projects"("id") ON DELETE cascade,
+          "power_id" text NOT NULL,
+          "state" "public"."power_state" DEFAULT 'disconnected' NOT NULL,
+          "credentials" text,
+          "access_token" text,
+          "refresh_token" text,
+          "token_expires_at" timestamp,
+          "oauth_client_id" text,
+          "oauth_client_secret" text,
+          "mcp_url" text,
+          "config" jsonb DEFAULT '{}'::jsonb NOT NULL,
+          "error" text,
+          "connected_at" timestamp,
+          "created_at" timestamp DEFAULT now() NOT NULL,
+          "updated_at" timestamp DEFAULT now() NOT NULL
+        );
+      `)
+    )
+    .then(() =>
+      db.execute(sql`
+        CREATE UNIQUE INDEX IF NOT EXISTS "project_powers_project_id_power_id_idx"
+          ON "project_powers" ("project_id", "power_id");
+      `)
+    )
+    .then(() =>
+      db.execute(sql`
+        CREATE INDEX IF NOT EXISTS "project_powers_project_id_idx"
+          ON "project_powers" ("project_id");
+      `)
+    )
     .then(() => undefined)
     .catch((error) => {
       ensuring = null

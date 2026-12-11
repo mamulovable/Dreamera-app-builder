@@ -34,6 +34,7 @@ export const ALLOWED_PROJECT_MODULES = [
   "@/lib/layout",
   "@/lib/ai",
   "@/lib/external",
+  "@/lib/powers",
 ] as const
 
 /** Project modules shared components may import. Screens hand them their data, so they can't reach the backend. */
@@ -920,6 +921,84 @@ function aiRuntimeConfig(ai: GeneratedAi | null | undefined) {
   return { enabled, apiUrl: enabled && ai ? `${origin}/api/apps/${ai.projectId}/ai` : "" }
 }
 
+/** Dreamera Powers runtime — Resend, Paystack, Supabase public config. Secrets stay on the server. */
+function powersClientSource(projectId: string | null | undefined) {
+  const origin = (process.env.NEXT_PUBLIC_APP_URL ?? "").replace(/\/$/, "")
+  const base = projectId && origin ? `${origin}/api/apps/${projectId}/powers` : ""
+  return `const powersConfig = ${JSON.stringify({ base })} as { base: string };
+
+async function powerFetch(path: string, init?: RequestInit) {
+  if (!powersConfig.base) throw new Error("Powers aren't set up for this app yet.");
+  const response = await fetch(powersConfig.base + path, {
+    ...init,
+    headers: { "content-type": "application/json", ...(init?.headers ?? {}) },
+  });
+  const data = await response.json().catch(() => null);
+  const message = data && typeof data.message === "string" ? data.message : "";
+  if (!response.ok) throw new Error(message || "Power request failed. Try again.");
+  return data;
+}
+
+/** Public Supabase URL + anon key after Supabase Power is connected. */
+export async function getSupabaseConfig() {
+  const data = await powerFetch("/supabase");
+  return {
+    projectUrl: String(data.projectUrl ?? ""),
+    anonKey: String(data.anonKey ?? ""),
+    projectRef: data.projectRef ? String(data.projectRef) : null,
+  };
+}
+
+/** Send transactional email through Resend Power. */
+export async function sendPowerEmail(input: {
+  to: string | string[];
+  subject: string;
+  text?: string;
+  html?: string;
+  from?: string;
+}) {
+  return powerFetch("/resend", { method: "POST", body: JSON.stringify(input) }) as Promise<{ ok: boolean; id: string | null }>;
+}
+
+/** Start a Paystack checkout. Amount is in the smallest currency unit. */
+export async function initializePaystackPayment(input: {
+  email: string;
+  amount: number;
+  currency?: string;
+  reference?: string;
+  callbackUrl?: string;
+  metadata?: Record<string, unknown>;
+}) {
+  return powerFetch("/paystack", {
+    method: "POST",
+    body: JSON.stringify({ action: "initialize", ...input }),
+  }) as Promise<{
+    ok: boolean;
+    authorizationUrl: string;
+    accessCode: string | null;
+    reference: string | null;
+    publicKey: string;
+  }>;
+}
+
+/** Verify a Paystack payment by reference. */
+export async function verifyPaystackPayment(reference: string) {
+  return powerFetch("/paystack", {
+    method: "POST",
+    body: JSON.stringify({ action: "verify", reference }),
+  }) as Promise<{
+    ok: boolean;
+    status: string;
+    amount: number | null;
+    currency: string | null;
+    reference: string;
+    paidAt: string | null;
+    customerEmail: string | null;
+  }>;
+}
+`
+}
+
 /** Server proxy for stored third-party API keys. The key never ships in the app. */
 function externalClientSource(projectId: string | null | undefined) {
   const origin = (process.env.NEXT_PUBLIC_APP_URL ?? "").replace(/\/$/, "")
@@ -1046,6 +1125,7 @@ export function generatedAppFiles(plan: AppPlan | null, ai?: GeneratedAi | null)
     { path: "lib/backend/cloudhike.ts", code: BACKEND_CLOUDHIKE_FILE },
     { path: "lib/ai.ts", code: aiClientSource(aiRuntimeConfig(ai)) },
     { path: "lib/external.ts", code: externalClientSource(ai?.projectId) },
+    { path: "lib/powers.ts", code: powersClientSource(ai?.projectId) },
     ...(plan.components ?? []).map((component) => ({ path: componentFilePath(component.name), code: component.code })),
   ]
 }
