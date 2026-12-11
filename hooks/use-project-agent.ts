@@ -41,6 +41,8 @@ export type AgentState = {
   sessionRestarted: boolean
   /** Latest external API key the agent asked the person to paste in the secrets dialog. */
   secretRequest: { name: string; label: string } | null
+  /** Latest Power the agent asked the person to connect. */
+  powerRequest: "supabase" | "resend" | "paystack" | null
 }
 
 type Action =
@@ -56,6 +58,7 @@ type Action =
   | { type: "file-code"; path: string; code: string }
   | { type: "rename"; name: string }
   | { type: "clear-secret-request" }
+  | { type: "clear-power-request" }
 
 function reducer(state: AgentState, action: Action): AgentState {
   switch (action.type) {
@@ -119,6 +122,8 @@ function reducer(state: AgentState, action: Action): AgentState {
       }
     case "clear-secret-request":
       return { ...state, secretRequest: null }
+    case "clear-power-request":
+      return { ...state, powerRequest: null }
   }
 }
 
@@ -171,6 +176,8 @@ function applyEvent(state: AgentState, event: AgentEvent): AgentState {
       return { ...state, backend: event.backend }
     case "secret-request":
       return { ...state, secretRequest: { name: event.name, label: event.label } }
+    case "power-request":
+      return { ...state, powerRequest: event.powerId }
     case "project-status":
       return { ...state, status: event.status }
     case "screens":
@@ -255,6 +262,7 @@ export function useProjectAgent(
     error: null,
     sessionRestarted: false,
     secretRequest: null,
+    powerRequest: null,
   })
   const busyRef = React.useRef(false)
   const openUpgrade = useUpgradeDialog()
@@ -388,6 +396,17 @@ export function useProjectAgent(
   const setAppName = React.useCallback((name: string) => dispatch({ type: "rename", name }), [])
 
   const clearSecretRequest = React.useCallback(() => dispatch({ type: "clear-secret-request" }), [])
+  const clearPowerRequest = React.useCallback(() => dispatch({ type: "clear-power-request" }), [])
 
-  return { ...state, send, setTheme, changeBackend, startNewSession, setFileCode, setAppName, clearSecretRequest }
+  return {
+    ...state,
+    send,
+    setTheme,
+    changeBackend,
+    startNewSession,
+    setFileCode,
+    setAppName,
+    clearSecretRequest,
+    clearPowerRequest,
+  }
 }

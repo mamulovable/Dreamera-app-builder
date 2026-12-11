@@ -8,6 +8,11 @@ import { toProjectScreen } from "@/lib/agent-protocol"
 import { BACKEND_CONNECT_RESULTS, type BackendConnectResult } from "@/lib/backend-protocol"
 import { getBackendStatus } from "@/lib/cloudhike/backend"
 import { GITHUB_CONNECT_RESULTS, type GitHubConnectResult } from "@/lib/github-protocol"
+import {
+  isPowerId,
+  POWER_CONNECT_RESULTS,
+  type PowerConnectResult,
+} from "@/lib/powers/protocol"
 import { getProjectAccess } from "@/lib/project-access"
 import { getCurrentUser } from "@/lib/session"
 import { getObjectUrl } from "@/lib/storage"
@@ -20,10 +25,10 @@ export default async function WorkspacePage({
   searchParams,
 }: {
   params: Promise<{ projectId: string }>
-  searchParams: Promise<{ backend?: string; github?: string }>
+  searchParams: Promise<{ backend?: string; github?: string; power?: string; result?: string }>
 }) {
   const { projectId } = await params
-  const { backend: connectResult, github: githubResult } = await searchParams
+  const { backend: connectResult, github: githubResult, power: powerId, result: powerResult } = await searchParams
   const user = await getCurrentUser()
 
   if (!user) {
@@ -103,6 +108,11 @@ export default async function WorkspacePage({
         }
         githubConnectResult={
           GITHUB_CONNECT_RESULTS.includes(githubResult as GitHubConnectResult) ? (githubResult as GitHubConnectResult) : null
+        }
+        powerConnect={
+          isPowerId(powerId) && POWER_CONNECT_RESULTS.includes(powerResult as PowerConnectResult)
+            ? { powerId, result: powerResult as PowerConnectResult }
+            : null
         }
         readOnly={role !== "owner"}
         assets={firstMessage?.archived ? [] : assets.map(({ id, fileName, contentType, url }) => ({ id, fileName, contentType, url }))}

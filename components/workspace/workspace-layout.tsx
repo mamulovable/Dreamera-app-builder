@@ -22,7 +22,9 @@ import {
 } from "@/components/ui/resizable"
 import { AiDialog } from "@/components/workspace/ai-dialog"
 import { BackendDialog } from "@/components/workspace/backend-dialog"
+import { PowersDialog } from "@/components/workspace/powers-dialog"
 import { SecretsDialog } from "@/components/workspace/secrets-dialog"
+import { isPowerConnected, type PowerConnectResult, type PowerId } from "@/lib/powers/protocol"
 import { CanvasPanel } from "@/components/workspace/canvas-panel"
 import { ChatPanel, type ChatAsset } from "@/components/workspace/chat-panel"
 import { DownloadDialog } from "@/components/workspace/download-dialog"
@@ -60,6 +62,7 @@ export function WorkspaceLayout({
   backend,
   backendConnectResult,
   githubConnectResult,
+  powerConnect,
   readOnly,
   assets,
 }: {
@@ -79,6 +82,8 @@ export function WorkspaceLayout({
   backendConnectResult: BackendConnectResult | null
   /** How the browser's trip to GitHub went, when it has just come back. */
   githubConnectResult: GitHubConnectResult | null
+  /** How the browser's trip to a Power connect UI went, when it has just come back. */
+  powerConnect: { powerId: PowerId; result: PowerConnectResult } | null
   /** Someone the project was shared with, who can look and download but not change it. */
   readOnly: boolean
   assets: ChatAsset[]
@@ -104,6 +109,10 @@ export function WorkspaceLayout({
   const [projectTitle, setProjectTitle] = React.useState(project.title)
   const [aiDialogOpen, setAiDialogOpen] = React.useState(false)
   const [backendDialogOpen, setBackendDialogOpen] = React.useState(backendConnectResult !== null)
+  const [powersDialogOpen, setPowersDialogOpen] = React.useState(powerConnect !== null)
+  const [powersConnected, setPowersConnected] = React.useState(0)
+  const [powerFocus, setPowerFocus] = React.useState<PowerId | null>(powerConnect?.powerId ?? null)
+  const [powerNotice, setPowerNotice] = React.useState<PowerConnectResult | null>(powerConnect?.result ?? null)
   const [secretsDialogOpen, setSecretsDialogOpen] = React.useState(false)
   const [connectNotice, setConnectNotice] = React.useState(backendConnectResult)
   const [shareDialogOpen, setShareDialogOpen] = React.useState(false)
@@ -114,10 +123,26 @@ export function WorkspaceLayout({
   const [retryingScreenId, setRetryingScreenId] = React.useState<string | null>(null)
   const webPublish = useWebPublish(project.id, !readOnly, editor.retrySave)
 
-  // Coming back from GitHub shouldn't reopen the dialog on every reload.
+  // Coming back from GitHub / Powers shouldn't reopen the dialog on every reload.
   React.useEffect(() => {
-    if (githubConnectResult) window.history.replaceState(null, "", window.location.pathname)
-  }, [githubConnectResult])
+    if (githubConnectResult || powerConnect) window.history.replaceState(null, "", window.location.pathname)
+  }, [githubConnectResult, powerConnect])
+
+  React.useEffect(() => {
+    if (readOnly) return
+    let cancelled = false
+    fetch(`/api/projects/${project.id}/powers`, { cache: "no-store" })
+      .then(async (response) => {
+        const body = await response.json().catch(() => null)
+        if (cancelled || !response.ok) return
+        const powers = Array.isArray(body?.powers) ? body.powers : []
+        setPowersConnected(powers.filter((power: { state?: string }) => isPowerConnected({ state: power.state as never })).length)
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [project.id, readOnly, powersDialogOpen])
 
   /** A built app gets its backend now. One still being built gets it when the build finishes. */
   const { send } = agent
@@ -152,11 +177,17 @@ export function WorkspaceLayout({
       }}
       onOpenBackend={() => setBackendDialogOpen(true)}
       onOpenAi={() => setAiDialogOpen(true)}
+      onOpenPowers={() => {
+        setPowerFocus(null)
+        setPowerNotice(null)
+        setPowersDialogOpen(true)
+      }}
       onOpenSecrets={() => setSecretsDialogOpen(true)}
       onShare={() => setShareDialogOpen(true)}
       onDownload={() => setDownloadDialogOpen(true)}
       onPushToGitHub={() => setGithubDialogOpen(true)}
       onPublish={() => setPublishDialogOpen(true)}
+      powersConnected={powersConnected}
     />
   )
   const exportDialogs = (
@@ -236,10 +267,34 @@ export function WorkspaceLayout({
     />
   )
 
+  const powersDialog = !readOnly ? (
+    <PowersDialog
+      projectId={project.id}
+      open={powersDialogOpen}
+      onOpenChange={(open) => {
+        setPowersDialogOpen(open)
+        if (!open) {
+          setPowerNotice(null)
+          setPowerFocus(null)
+        }
+      }}
+      focusPowerId={powerFocus}
+      connectResult={powerNotice}
+    />
+  ) : null
+
   React.useEffect(() => {
     if (!agent.secretRequest || readOnly) return
     setSecretsDialogOpen(true)
   }, [agent.secretRequest, readOnly])
+
+  const clearPowerRequest = agent.clearPowerRequest
+  React.useEffect(() => {
+    if (!agent.powerRequest || readOnly) return
+    setPowerFocus(agent.powerRequest)
+    setPowersDialogOpen(true)
+    clearPowerRequest()
+  }, [agent.powerRequest, readOnly, clearPowerRequest])
 
   const secretsDialog = !readOnly ? (
     <SecretsDialog
@@ -325,6 +380,7 @@ export function WorkspaceLayout({
         {header}
         {aiDialog}
         {backendDialog}
+        {powersDialog}
         {secretsDialog}
         {exportDialogs}
         <ResizablePanelGroup orientation="horizontal" className="min-h-0 flex-1">
@@ -349,6 +405,7 @@ export function WorkspaceLayout({
       {header}
       {aiDialog}
       {backendDialog}
+      {powersDialog}
       {secretsDialog}
       {exportDialogs}
       <div className="flex min-h-0 flex-1 flex-col">
