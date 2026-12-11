@@ -6,6 +6,7 @@ import { db, projectPublishing, projectShares, projects, screens, type Project }
 import { toProjectScreen } from "@/lib/agent-protocol"
 import { activeBuild } from "@/lib/agent/builds"
 import { getRun } from "@/lib/agent/runs"
+import { ensureProjectSchema, missingIconStorageColumn } from "@/lib/db-schema"
 import { exportedProjectFiles, projectSlug, type ExportedFile } from "@/lib/generated-app/export-project"
 import { getObjectBytes } from "@/lib/storage"
 
@@ -16,7 +17,15 @@ export type ProjectRole = "owner" | "viewer"
 /** The project and this person's role in it, or null if it's missing or not theirs to see. */
 export async function getProjectAccess(projectId: string, userId: number): Promise<{ project: Project; role: ProjectRole } | null> {
   if (!UUID_PATTERN.test(projectId)) return null
-  const [project] = await db.select().from(projects).where(eq(projects.id, projectId))
+  let project: Project | undefined
+  try {
+    ;[project] = await db.select().from(projects).where(eq(projects.id, projectId))
+  } catch (error) {
+    // Production may still be on the pre-icon schema after a deploy; add the column and retry once.
+    if (!missingIconStorageColumn(error)) throw error
+    await ensureProjectSchema()
+    ;[project] = await db.select().from(projects).where(eq(projects.id, projectId))
+  }
   if (!project) return null
   if (project.userId === userId) return { project, role: "owner" }
   const [share] = await db
