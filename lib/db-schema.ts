@@ -61,6 +61,52 @@ export function ensureProjectSchema() {
           ON "project_powers" ("project_id");
       `)
     )
+    .then(() =>
+      db.execute(sql`
+        CREATE TABLE IF NOT EXISTS "app_push_tokens" (
+          "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+          "project_id" uuid NOT NULL REFERENCES "projects"("id") ON DELETE cascade,
+          "token" text NOT NULL,
+          "app_user_id" text,
+          "email" text,
+          "platform" text,
+          "last_seen_at" timestamp DEFAULT now() NOT NULL,
+          "created_at" timestamp DEFAULT now() NOT NULL
+        );
+      `)
+    )
+    .then(() =>
+      db.execute(sql`
+        CREATE TABLE IF NOT EXISTS "app_push_campaigns" (
+          "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+          "project_id" uuid NOT NULL REFERENCES "projects"("id") ON DELETE cascade,
+          "title" text NOT NULL,
+          "body" text NOT NULL,
+          "total" integer DEFAULT 0 NOT NULL,
+          "accepted" integer DEFAULT 0 NOT NULL,
+          "failed" integer DEFAULT 0 NOT NULL,
+          "created_at" timestamp DEFAULT now() NOT NULL
+        );
+      `)
+    )
+    .then(() =>
+      db.execute(sql`
+        CREATE UNIQUE INDEX IF NOT EXISTS "app_push_tokens_project_token_idx"
+          ON "app_push_tokens" ("project_id", "token");
+      `)
+    )
+    .then(() =>
+      db.execute(sql`
+        CREATE INDEX IF NOT EXISTS "app_push_tokens_project_id_idx"
+          ON "app_push_tokens" ("project_id");
+      `)
+    )
+    .then(() =>
+      db.execute(sql`
+        CREATE INDEX IF NOT EXISTS "app_push_campaigns_project_id_idx"
+          ON "app_push_campaigns" ("project_id");
+      `)
+    )
     .then(() => undefined)
     .catch((error) => {
       ensuring = null

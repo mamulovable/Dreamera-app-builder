@@ -626,6 +626,47 @@ export const adminAuditLog = pgTable(
   ]
 );
 
+/** Expo push tokens registered by generated apps (one row per device token). */
+export const appPushTokens = pgTable(
+  "app_push_tokens",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    /** Expo push token, e.g. ExponentPushToken[…]. */
+    token: text("token").notNull(),
+    /** End-user id from the app's auth (CloudHike / Supabase), when known. */
+    appUserId: text("app_user_id"),
+    email: text("email"),
+    platform: text("platform"),
+    lastSeenAt: timestamp("last_seen_at").defaultNow().notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("app_push_tokens_project_token_idx").on(table.projectId, table.token),
+    index("app_push_tokens_project_id_idx").on(table.projectId),
+  ]
+);
+
+/** One Ops push campaign — for Dreamera tracking (accepted / failed counts). */
+export const appPushCampaigns = pgTable(
+  "app_push_campaigns",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    body: text("body").notNull(),
+    total: integer("total").default(0).notNull(),
+    accepted: integer("accepted").default(0).notNull(),
+    failed: integer("failed").default(0).notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (table) => [index("app_push_campaigns_project_id_idx").on(table.projectId)]
+);
+
 export type NewUser = typeof users.$inferInsert;
 export type Project = typeof projects.$inferSelect;
 export type ProjectAsset = typeof projectAssets.$inferSelect;
@@ -637,3 +678,5 @@ export type ProjectPublishing = typeof projectPublishing.$inferSelect;
 export type AppBuild = typeof appBuilds.$inferSelect;
 export type WebPublish = typeof webPublishes.$inferSelect;
 export type AdminAuditLog = typeof adminAuditLog.$inferSelect;
+export type AppPushToken = typeof appPushTokens.$inferSelect;
+export type AppPushCampaign = typeof appPushCampaigns.$inferSelect;

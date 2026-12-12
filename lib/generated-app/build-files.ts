@@ -13,7 +13,7 @@ const EAS_PROFILES: Record<AppBuildFormat, object> = {
 // With a remote version source, EAS keeps versionCode and buildNumber, so nothing has to be saved back.
 export const EAS_JSON = `${JSON.stringify(
   {
-    cli: { version: ">= 16.0.0", appVersionSource: "remote", promptToConfigurePushNotifications: false },
+    cli: { version: ">= 16.0.0", appVersionSource: "remote", promptToConfigurePushNotifications: true },
     build: EAS_PROFILES,
   },
   null,

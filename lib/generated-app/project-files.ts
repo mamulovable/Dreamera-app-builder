@@ -35,6 +35,7 @@ export const ALLOWED_PROJECT_MODULES = [
   "@/lib/ai",
   "@/lib/external",
   "@/lib/powers",
+  "@/lib/push",
 ] as const
 
 /** Project modules shared components may import. Screens hand them their data, so they can't reach the backend. */
@@ -43,13 +44,27 @@ export const ALLOWED_COMPONENT_MODULES = ["@/theme", "@/data/schema", "@/lib/lay
 /** Width, in points, where a website swaps the desktop header for a menu and stacks its sections. */
 export const SITE_COMPACT_WIDTH = 840
 
-const LAYOUT_FILE = `import { Stack } from "expo-router";
+const LAYOUT_FILE = `import { useEffect } from "react";
+import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
+import { useAuth } from "@/lib/backend";
+import { registerPushNotifications } from "@/lib/push";
 import { colors, statusBarStyle } from "@/theme";
 
 export default function RootLayout() {
+  const { user, loading } = useAuth();
+
+  useEffect(() => {
+    if (loading) return;
+    // After auth settles (signed in or guest): ask once, then register the Expo token with Dreamera Ops.
+    void registerPushNotifications({
+      userId: user?.id != null ? String(user.id) : null,
+      email: user?.email ?? null,
+    });
+  }, [loading, user?.id, user?.email]);
+
   return (
     <SafeAreaProvider>
       <StatusBar style={statusBarStyle} />
@@ -1102,6 +1117,73 @@ function externalClientSource(_projectId: string | null | undefined) {
 `
 }
 
+/** Registers the device for Dreamera Ops push (Expo). No-ops on web / denied permission / preview. */
+function pushClientSource(projectId: string | null | undefined) {
+  const origin = (process.env.NEXT_PUBLIC_APP_URL ?? "").replace(/\/$/, "")
+  const registerUrl = projectId && origin ? `${origin}/api/apps/${projectId}/push/register` : ""
+  return `import { Platform } from "react-native";
+import Constants from "expo-constants";
+import * as Notifications from "expo-notifications";
+
+const registerUrl = ${JSON.stringify(registerUrl)};
+
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowAlert: true,
+    shouldPlaySound: true,
+    shouldSetBadge: false,
+    shouldShowBanner: true,
+    shouldShowList: true,
+  }),
+});
+
+/**
+ * Ask for notification permission (OS dialog), then save the Expo push token with Dreamera.
+ * Safe to call often — returns quietly when web, denied, or preview.
+ */
+export async function registerPushNotifications(input?: {
+  userId?: string | null;
+  email?: string | null;
+}) {
+  if (!registerUrl) return { ok: false as const, reason: "unavailable" as const };
+  if (Platform.OS === "web") return { ok: false as const, reason: "web" as const };
+
+  const current = await Notifications.getPermissionsAsync();
+  let status = current.status;
+  if (status !== "granted") {
+    const asked = await Notifications.requestPermissionsAsync();
+    status = asked.status;
+  }
+  if (status !== "granted") return { ok: false as const, reason: "denied" as const };
+
+  const projectId =
+    Constants.easConfig?.projectId ??
+    (Constants.expoConfig?.extra as { eas?: { projectId?: string } } | undefined)?.eas?.projectId;
+
+  const push = await Notifications.getExpoPushTokenAsync(
+    projectId ? { projectId } : undefined
+  ).catch(() => null);
+  const token = push?.data?.trim() ?? "";
+  if (!token || token === "preview-token") {
+    return { ok: false as const, reason: "no-token" as const };
+  }
+
+  const response = await fetch(registerUrl, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      token,
+      userId: input?.userId ?? null,
+      email: input?.email ?? null,
+      platform: Platform.OS,
+    }),
+  }).catch(() => null);
+  if (!response?.ok) return { ok: false as const, reason: "register-failed" as const };
+  return { ok: true as const, token };
+}
+`
+}
+
 /** The shared files for a plan. Plans built before themes existed have none of the themed ones. */
 export function generatedAppFiles(plan: AppPlan | null, ai?: GeneratedAi | null): PreviewFile[] {
   if (plan?.site?.css && plan.site.js) {
@@ -1129,6 +1211,7 @@ export function generatedAppFiles(plan: AppPlan | null, ai?: GeneratedAi | null)
     { path: "lib/ai.ts", code: aiClientSource(aiRuntimeConfig(ai)) },
     { path: "lib/external.ts", code: externalClientSource(ai?.projectId) },
     { path: "lib/powers.ts", code: powersClientSource(ai?.projectId) },
+    { path: "lib/push.ts", code: pushClientSource(ai?.projectId) },
     ...(plan.components ?? []).map((component) => ({ path: componentFilePath(component.name), code: component.code })),
   ]
 }

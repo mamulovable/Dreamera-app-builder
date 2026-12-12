@@ -3,6 +3,7 @@
 import * as React from "react"
 import { formatDistanceToNow } from "date-fns"
 import {
+  BellIcon,
   ExternalLinkIcon,
   Loader2Icon,
   MailIcon,
@@ -48,6 +49,12 @@ export function OpsDialog({
   const [sending, setSending] = React.useState(false)
   const [sendResult, setSendResult] = React.useState<string | null>(null)
   const [sendError, setSendError] = React.useState<string | null>(null)
+  const [pushTitle, setPushTitle] = React.useState("")
+  const [pushBody, setPushBody] = React.useState("")
+  const [confirmPush, setConfirmPush] = React.useState(false)
+  const [pushing, setPushing] = React.useState(false)
+  const [pushResult, setPushResult] = React.useState<string | null>(null)
+  const [pushError, setPushError] = React.useState<string | null>(null)
 
   const load = React.useCallback(async () => {
     setLoading(true)
@@ -68,6 +75,9 @@ export function OpsDialog({
     setSendResult(null)
     setSendError(null)
     setConfirmSend(false)
+    setPushResult(null)
+    setPushError(null)
+    setConfirmPush(false)
     void load()
   }, [open, load])
 
@@ -94,6 +104,30 @@ export function OpsDialog({
     )
   }
 
+  async function sendPush() {
+    setPushing(true)
+    setPushError(null)
+    setPushResult(null)
+    const response = await fetch(`/api/projects/${projectId}/ops/push`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title: pushTitle, body: pushBody, confirm: true }),
+    }).catch(() => null)
+    const payload = await response?.json().catch(() => null)
+    setPushing(false)
+    if (!response?.ok) {
+      setPushError(payload?.error ?? "Couldn't send that push.")
+      return
+    }
+    setConfirmPush(false)
+    setPushTitle("")
+    setPushBody("")
+    setPushResult(
+      `Accepted ${payload.accepted} of ${payload.total}${payload.failed ? ` (${payload.failed} failed)` : ""}.`
+    )
+    void load()
+  }
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] gap-5 overflow-y-auto rounded-3xl p-6 sm:max-w-lg">
@@ -103,7 +137,7 @@ export function OpsDialog({
           </span>
           <div className="min-w-0 space-y-0.5">
             <DialogTitle className="text-base font-semibold tracking-tight">App Ops</DialogTitle>
-            <DialogDescription>Live site, customers, and email broadcasts — on Starter and up.</DialogDescription>
+            <DialogDescription>Live site, customers, email, and push — on Starter and up.</DialogDescription>
           </div>
         </DialogHeader>
 
@@ -351,6 +385,79 @@ export function OpsDialog({
               <p className="text-xs text-muted-foreground">
                 Included on {PLANS[ops.plan].name} so you keep talking to customers after the first build.
               </p>
+            </section>
+
+            <section className="space-y-2">
+              <h3 className="text-sm font-medium">Push customers</h3>
+              <div className="space-y-3 rounded-2xl border border-border/60 px-3 py-3">
+                <p className="text-xs text-muted-foreground">
+                  {ops.pushDevices} device{ops.pushDevices === 1 ? "" : "s"} with notifications on. Needs a native
+                  install (APK/IPA), Allow on the phone, then open the app once.
+                </p>
+                <Input
+                  value={pushTitle}
+                  onChange={(event) => setPushTitle(event.target.value)}
+                  placeholder="Title"
+                  className="h-10 rounded-full px-4"
+                  maxLength={120}
+                />
+                <textarea
+                  value={pushBody}
+                  onChange={(event) => setPushBody(event.target.value)}
+                  placeholder="Push message…"
+                  rows={3}
+                  className="w-full resize-y rounded-2xl border border-border/60 bg-background px-3 py-2 text-sm outline-none focus-visible:border-brand"
+                  maxLength={2000}
+                />
+                <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <input
+                    type="checkbox"
+                    checked={confirmPush}
+                    onChange={(event) => setConfirmPush(event.target.checked)}
+                    className="accent-brand"
+                  />
+                  I confirm sending to {ops.pushDevices} device
+                  {ops.pushDevices === 1 ? "" : "s"}
+                </label>
+                {pushError && (
+                  <p role="alert" className="text-xs text-destructive">
+                    {pushError}
+                  </p>
+                )}
+                {pushResult && (
+                  <p role="status" className="text-xs text-emerald-700">
+                    {pushResult}
+                  </p>
+                )}
+                <Button
+                  className="h-10 w-full rounded-full"
+                  disabled={
+                    pushing || !confirmPush || !pushTitle.trim() || !pushBody.trim() || ops.pushDevices < 1
+                  }
+                  onClick={() => void sendPush()}
+                >
+                  {pushing ? <Loader2Icon className="animate-spin" /> : <BellIcon />}
+                  {pushing ? "Sending…" : "Send push"}
+                </Button>
+                {ops.pushCampaigns.length > 0 && (
+                  <div className="space-y-1.5 border-t border-border/50 pt-3">
+                    <p className="text-xs font-medium text-muted-foreground">Recent in Dreamera</p>
+                    <ul className="max-h-28 space-y-1 overflow-y-auto">
+                      {ops.pushCampaigns.map((campaign) => (
+                        <li key={campaign.id} className="rounded-xl px-2 py-1.5 text-xs">
+                          <p className="truncate font-medium">{campaign.title}</p>
+                          <p className="text-muted-foreground">
+                            {campaign.accepted}/{campaign.total} accepted
+                            {campaign.failed ? ` · ${campaign.failed} failed` : ""}
+                            {" · "}
+                            {formatDistanceToNow(new Date(campaign.createdAt), { addSuffix: true })}
+                          </p>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
             </section>
           </div>
         ) : null}

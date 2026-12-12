@@ -179,9 +179,13 @@ function appConfigFile(
           },
         },
         web: { bundler: "metro", output: "single", favicon: `./${APP_ICON_PATH}` },
-        plugins: microphone
-          ? ["expo-router", ["expo-audio", { microphonePermission: "Allow the app to record short voice notes." }]]
-          : ["expo-router"],
+        plugins: [
+          "expo-router",
+          "expo-notifications",
+          ...(microphone
+            ? [["expo-audio", { microphonePermission: "Allow the app to record short voice notes." }] as const]
+            : []),
+        ],
       },
     },
     null,
