@@ -354,10 +354,12 @@ export type AgentEvent =
   | { type: "screen"; screen: ProjectScreen }
   | { type: "code-delta"; screenId: string; delta: string }
   | { type: "backend"; backend: BackendStatus }
-  /** Opens the API keys dialog so the person can paste a named secret (never in chat). */
+  /** @deprecated Dreamera Keys — kept so old streams don't break. Prefer power-secret-request. */
   | { type: "secret-request"; name: string; label: string }
   /** Opens the Powers dialog focused on one Power (supabase | resend | paystack). */
   | { type: "power-request"; powerId: "supabase" | "resend" | "paystack" }
+  /** Opens Powers → Supabase to store a third-party API secret in Supabase (never in chat). */
+  | { type: "power-secret-request"; name: string; label: string }
   | { type: "error"; message: string }
   /** The person hit a plan limit, so they're shown what upgrading gets them. */
   | { type: "upgrade"; reason: UpgradeReason }

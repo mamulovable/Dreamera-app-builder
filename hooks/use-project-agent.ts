@@ -39,10 +39,12 @@ export type AgentState = {
   error: string | null
   /** True once a new session started here, which took the first prompt out of the chat. */
   sessionRestarted: boolean
-  /** Latest external API key the agent asked the person to paste in the secrets dialog. */
+  /** Latest external API key the agent asked the person to paste (legacy Keys or Supabase secret). */
   secretRequest: { name: string; label: string } | null
   /** Latest Power the agent asked the person to connect. */
   powerRequest: "supabase" | "resend" | "paystack" | null
+  /** When set with powerRequest supabase, Powers opens the API-secret form. */
+  powerSecretRequest: { name: string; label: string } | null
 }
 
 type Action =
@@ -59,6 +61,7 @@ type Action =
   | { type: "rename"; name: string }
   | { type: "clear-secret-request" }
   | { type: "clear-power-request" }
+  | { type: "clear-power-secret-request" }
 
 function reducer(state: AgentState, action: Action): AgentState {
   switch (action.type) {
@@ -124,6 +127,8 @@ function reducer(state: AgentState, action: Action): AgentState {
       return { ...state, secretRequest: null }
     case "clear-power-request":
       return { ...state, powerRequest: null }
+    case "clear-power-secret-request":
+      return { ...state, powerSecretRequest: null }
   }
 }
 
@@ -175,9 +180,21 @@ function applyEvent(state: AgentState, event: AgentEvent): AgentState {
     case "backend":
       return { ...state, backend: event.backend }
     case "secret-request":
-      return { ...state, secretRequest: { name: event.name, label: event.label } }
+      // Legacy Keys path — route into Supabase secret UI instead.
+      return {
+        ...state,
+        powerRequest: "supabase",
+        powerSecretRequest: { name: event.name, label: event.label },
+        secretRequest: null,
+      }
     case "power-request":
       return { ...state, powerRequest: event.powerId }
+    case "power-secret-request":
+      return {
+        ...state,
+        powerRequest: "supabase",
+        powerSecretRequest: { name: event.name, label: event.label },
+      }
     case "project-status":
       return { ...state, status: event.status }
     case "screens":
@@ -263,6 +280,7 @@ export function useProjectAgent(
     sessionRestarted: false,
     secretRequest: null,
     powerRequest: null,
+    powerSecretRequest: null,
   })
   const busyRef = React.useRef(false)
   const openUpgrade = useUpgradeDialog()
@@ -397,6 +415,7 @@ export function useProjectAgent(
 
   const clearSecretRequest = React.useCallback(() => dispatch({ type: "clear-secret-request" }), [])
   const clearPowerRequest = React.useCallback(() => dispatch({ type: "clear-power-request" }), [])
+  const clearPowerSecretRequest = React.useCallback(() => dispatch({ type: "clear-power-secret-request" }), [])
 
   return {
     ...state,
@@ -408,5 +427,6 @@ export function useProjectAgent(
     setAppName,
     clearSecretRequest,
     clearPowerRequest,
+    clearPowerSecretRequest,
   }
 }

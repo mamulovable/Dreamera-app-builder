@@ -28,9 +28,14 @@ import { screenLimitMessage } from "@/lib/billing/credits"
 import { getBackendStatus, setUpBackend } from "@/lib/cloudhike/backend"
 import { buildCost, PLANS } from "@/lib/plans"
 import { DocsFetchError, fetchPublicDocs } from "@/lib/fetch-docs"
-import { listSecretNames, normalizeSecretName } from "@/lib/project-secrets"
+import { normalizeSecretName } from "@/lib/project-secrets"
 import { isPowerId, POWER_IDS } from "@/lib/powers/protocol"
 import { listPowerStatuses } from "@/lib/powers/store"
+import {
+  ensureDreameraExternalFunction,
+  listSupabaseSecretNames,
+  normalizeExternalSecretName,
+} from "@/lib/powers/supabase/management"
 import { isHtmlWebsite, MAX_PROJECT_NAME_LENGTH } from "@/lib/projects"
 import { HEX_COLOR, themeFromDesign } from "@/lib/themes"
 
@@ -468,16 +473,25 @@ const readProjectFile = tool<typeof readFileSchema, PlannerContext>({
   },
 })
 
-const listSecretNamesTool = tool<z.ZodObject<Record<string, never>>, PlannerContext>({
-  name: "list_secret_names",
+const listSupabaseSecretsTool = tool<z.ZodObject<Record<string, never>>, PlannerContext>({
+  name: "list_supabase_secrets",
   description:
-    "List the external API key names already stored for this app (names and labels only — never values).",
+    "List third-party API secret names stored in the connected Supabase project (names only — never values). Requires Supabase Power.",
   parameters: z.object({}),
   async execute(_input, runContext) {
     const ctx = runContext!.context
-    const secrets = await listSecretNames(ctx.projectId)
-    if (secrets.length === 0) return "No external API keys are stored yet."
-    return secrets.map((secret) => `${secret.name}${secret.label ? ` (${secret.label})` : ""}`).join(", ")
+    const powers = await listPowerStatuses(ctx.projectId)
+    const supabase = powers.find((power) => power.id === "supabase")
+    if (supabase?.state !== "connected") {
+      return "Supabase Power isn't connected. Call request_power with supabase first."
+    }
+    try {
+      const secrets = await listSupabaseSecretNames(ctx.projectId)
+      if (secrets.length === 0) return "No third-party API secrets in Supabase yet."
+      return secrets.map((secret) => secret.name).join(", ")
+    } catch (error) {
+      return error instanceof Error ? error.message : "Couldn't list Supabase secrets."
+    }
   },
 })
 
@@ -487,35 +501,48 @@ const requestSecretSchema = z.object({
   reason: z.string().describe("One sentence why this app needs the key"),
 })
 
+/** Opens Powers → Supabase secret form. Dreamera Keys are retired. */
 const requestSecret = tool<typeof requestSecretSchema, PlannerContext>({
   name: "request_secret",
   description:
-    "Open the API keys dialog for a third-party key (weather, maps, etc.). Never use this for Supabase, Resend, Paystack, payments, transactional email, or database — use request_power instead. Never ask them to paste the key in chat. You never receive the value.",
+    "Open Powers → Supabase so the person can store a third-party API secret in Supabase (weather, maps, OpenRouter, etc.). Never use for Resend/Paystack/database — use request_power. Never ask them to paste the key in chat. You never receive the value.",
   parameters: requestSecretSchema,
   async execute({ name, label, reason }, runContext) {
     const ctx = runContext!.context
     if (isHtmlWebsite(ctx.platform)) {
-      return "Website v2 can't store or proxy external API keys yet. Explain that in plain words and keep the site on sample or typed-in data."
+      return "Website v2 can't call live third-party APIs through Supabase Edge Functions yet. Keep the site on sample or typed-in data."
     }
-    const normalized = normalizeSecretName(name)
+    const normalized = normalizeExternalSecretName(name) ?? normalizeSecretName(name)
     if (!normalized) {
-      return "Key name rejected. Use an uppercase name like OPENWEATHER_API_KEY (letters, numbers, underscores)."
+      return "Secret name rejected. Use an uppercase name like OPENWEATHER_API_KEY (letters, numbers, underscores)."
     }
-    if (
-      /SUPABASE|RESEND|PAYSTACK|STRIPE|DATABASE_URL|POSTGRES|SMTP|MAILGUN|SENDGRID|FLUTTERWAVE/.test(normalized)
-    ) {
-      return "That belongs under Powers, not Keys. Call request_power with supabase, resend, or paystack instead."
+    if (/^(RESEND|PAYSTACK)_/.test(normalized) || normalized === "DATABASE_URL") {
+      return "That belongs under Powers (resend / paystack / supabase connect), not as a generic API secret."
     }
-    const existing = await listSecretNames(ctx.projectId)
-    if (existing.some((secret) => secret.name === normalized)) {
-      return `${normalized} is already stored. Tell the person they can replace it from Keys at the top of the workspace, then wire the screen with callExternalApi from "@/lib/external" (and call update_app if screens aren't using it yet).`
+
+    const powers = await listPowerStatuses(ctx.projectId)
+    const supabase = powers.find((power) => power.id === "supabase")
+    if (supabase?.state !== "connected") {
+      ctx.run.emit({ type: "power-request", powerId: "supabase" })
+      return "Supabase Power isn't connected. The Powers dialog is open — they must connect Supabase first. After that, call request_secret again for the API key."
     }
+
+    try {
+      const existing = await listSupabaseSecretNames(ctx.projectId)
+      if (existing.some((secret) => secret.name === normalized)) {
+        return `${normalized} is already in Supabase. Wire screens with callExternalApi from "@/lib/powers" or "@/lib/external" (same helper), and call update_app if needed.`
+      }
+      await ensureDreameraExternalFunction(ctx.projectId).catch(() => {})
+    } catch {
+      // Still open the form; listing can fail transiently.
+    }
+
     ctx.run.emit({
-      type: "secret-request",
+      type: "power-secret-request",
       name: normalized,
       label: label.trim() || normalized,
     })
-    return `The API keys dialog is open for ${normalized} (${reason.trim() || "external API"}). In your reply, give a short get-the-key guide (provider site / signup / copy key / paste under Keys). Never ask them to paste it in chat. After they save it, call update_app so screens use callExternalApi from "@/lib/external" with secretName ${normalized}. Prefer fetch_docs on the provider docs before inventing endpoints.`
+    return `Powers → Supabase is open to save ${normalized} (${reason.trim() || "external API"}). Give a short get-the-key guide (provider site / signup / copy key). They paste it in Powers — never in chat. The value is stored only in their Supabase project. After they save it, call update_app so screens use callExternalApi from "@/lib/powers" with secretName ${normalized}. Prefer fetch_docs on the provider docs before inventing endpoints.`
   },
 })
 
@@ -598,8 +625,8 @@ function toolsForTurn(ctx: PlannerContext) {
   if (ctx.mode === "chat") {
     const hasFiles = ctx.builtScreens > 0 || Boolean(ctx.plan?.components?.length) || Boolean(ctx.plan?.site?.css)
     return hasFiles
-      ? [readProjectFile, listPowersTool, listSecretNamesTool, fetchDocs]
-      : [listPowersTool, listSecretNamesTool, fetchDocs]
+      ? [readProjectFile, listPowersTool, listSupabaseSecretsTool, fetchDocs]
+      : [listPowersTool, listSupabaseSecretsTool, fetchDocs]
   }
   if (ctx.mode === "plan") {
     if (ctx.builtScreens === 0) {
@@ -607,7 +634,7 @@ function toolsForTurn(ctx: PlannerContext) {
         return [askPlanQuestions]
       }
       return ctx.plan
-        ? [proposePlan, askPlanQuestions, confirmPlan, listPowersTool, requestPower, fetchDocs]
+        ? [proposePlan, askPlanQuestions, confirmPlan, listPowersTool, requestPower, listSupabaseSecretsTool, requestSecret, fetchDocs]
         : [proposePlan, askPlanQuestions, listPowersTool, requestPower, fetchDocs]
     }
     return [
@@ -616,7 +643,7 @@ function toolsForTurn(ctx: PlannerContext) {
       readProjectFile,
       listPowersTool,
       requestPower,
-      listSecretNamesTool,
+      listSupabaseSecretsTool,
       requestSecret,
       fetchDocs,
     ]
@@ -629,7 +656,7 @@ function toolsForTurn(ctx: PlannerContext) {
     setupBackend,
     listPowersTool,
     requestPower,
-    listSecretNamesTool,
+    listSupabaseSecretsTool,
     requestSecret,
     fetchDocs,
   ]
@@ -644,8 +671,8 @@ const TOOL_STATUS: Record<string, string> = {
   ask_plan_questions: "Preparing planning questions…",
   propose_change_plan: "Outlining your change plan…",
   read_project_file: "Inspecting project files…",
-  list_secret_names: "Checking stored API keys…",
-  request_secret: "Asking for an API key…",
+  list_supabase_secrets: "Checking Supabase API secrets…",
+  request_secret: "Opening Supabase secret form…",
   list_powers: "Checking Powers…",
   request_power: "Opening Powers…",
   fetch_docs: "Reading API documentation…",
