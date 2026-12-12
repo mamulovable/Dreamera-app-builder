@@ -18,6 +18,7 @@ import {
   Share2Icon,
   SmartphoneIcon,
   SparklesIcon,
+  UsersIcon,
   XIcon,
 } from "lucide-react"
 
@@ -59,6 +60,7 @@ export function WorkspaceHeader({
   onOpenBackend,
   onOpenAi,
   onOpenPowers,
+  onOpenOps,
   onShare,
   onDownload,
   onPushToGitHub,
@@ -82,6 +84,7 @@ export function WorkspaceHeader({
   onOpenBackend: () => void
   onOpenAi: () => void
   onOpenPowers: () => void
+  onOpenOps: () => void
   onShare: () => void
   onDownload: () => void
   onPushToGitHub: () => void
@@ -160,6 +163,19 @@ export function WorkspaceHeader({
                 {powersConnected}
               </span>
             )}
+          </Button>
+        )}
+        {!readOnly && (
+          <Button
+            type="button"
+            variant="ghost"
+            className="h-8 rounded-full px-2.5 text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+            title="App Ops — customers and live site"
+            aria-label="App Ops"
+            onClick={onOpenOps}
+          >
+            <UsersIcon className="size-4" />
+            <span className="hidden lg:inline">Ops</span>
           </Button>
         )}
         <DropdownMenu>

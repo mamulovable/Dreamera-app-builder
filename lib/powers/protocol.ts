@@ -1,6 +1,6 @@
 // Types shared by Powers (server) and the workspace (client). Credentials never leave the server.
 
-export const POWER_IDS = ["supabase", "resend", "paystack"] as const
+export const POWER_IDS = ["supabase", "resend", "brevo", "paystack"] as const
 export type PowerId = (typeof POWER_IDS)[number]
 
 export const POWER_STATES = ["disconnected", "needs_project", "connected", "error"] as const

@@ -19,9 +19,10 @@ export type SupabaseGrant = {
 }
 
 export type ResendCredentials = { apiKey: string; fromEmail: string }
+export type BrevoCredentials = { apiKey: string; fromEmail: string; fromName?: string }
 export type PaystackCredentials = { secretKey: string; publicKey: string }
 
-export type PowerCredentials = ResendCredentials | PaystackCredentials | Record<string, string>
+export type PowerCredentials = ResendCredentials | BrevoCredentials | PaystackCredentials | Record<string, string>
 
 function sealJson(value: unknown) {
   return seal(JSON.stringify(value))
@@ -56,7 +57,7 @@ export function toPowerStatus(powerId: PowerId, row: PowerRow | null): PowerStat
   const summary =
     powerId === "supabase"
       ? config?.projectName || config?.projectRef || null
-      : powerId === "resend"
+      : powerId === "resend" || powerId === "brevo"
         ? config?.fromEmail || null
         : powerId === "paystack"
           ? config?.publicKey
@@ -93,6 +94,12 @@ function publicConfigFor(powerId: PowerId, config: Record<string, string> | null
   }
   if (powerId === "resend") {
     return config.fromEmail ? { fromEmail: config.fromEmail } : null
+  }
+  if (powerId === "brevo") {
+    const out: Record<string, string> = {}
+    if (config.fromEmail) out.fromEmail = config.fromEmail
+    if (config.fromName) out.fromName = config.fromName
+    return Object.keys(out).length ? out : null
   }
   if (powerId === "paystack") {
     return config.publicKey ? { publicKey: config.publicKey } : null
@@ -189,6 +196,10 @@ export async function deletePower(projectId: string, powerId: PowerId) {
 
 export function readResendCredentials(row: PowerRow): ResendCredentials | null {
   return unsealJson<ResendCredentials>(row.credentials)
+}
+
+export function readBrevoCredentials(row: PowerRow): BrevoCredentials | null {
+  return unsealJson<BrevoCredentials>(row.credentials)
 }
 
 export function readPaystackCredentials(row: PowerRow): PaystackCredentials | null {

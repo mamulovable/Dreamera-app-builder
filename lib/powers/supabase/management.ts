@@ -154,6 +154,85 @@ export function secretsDashboardUrl(projectRef: string) {
   return `https://supabase.com/dashboard/project/${encodeURIComponent(projectRef)}/settings/functions`
 }
 
+export function supabaseAuthUsersDashboardUrl(projectRef: string) {
+  return `https://supabase.com/dashboard/project/${encodeURIComponent(projectRef)}/auth/users`
+}
+
+export type SupabaseAuthUserRow = {
+  id: string
+  email: string | null
+  createdAt: string | null
+  lastSignInAt: string | null
+}
+
+/**
+ * Lists Auth users for the bound Supabase project (server-only).
+ * Uses the project's service_role key from the Management API — never returned to the browser.
+ */
+export async function listSupabaseAuthUsers(
+  projectId: string,
+  opts?: { page?: number; perPage?: number }
+): Promise<SupabaseAuthUserRow[]> {
+  const { grant, projectRef, config } = await requireConnectedSupabase(projectId)
+  const page = Math.max(1, Math.floor(opts?.page ?? 1))
+  const perPage = Math.min(100, Math.max(1, Math.floor(opts?.perPage ?? 50)))
+
+  const keys = await management<Array<{ name?: string; api_key?: string; type?: string }>>(
+    grant,
+    `/projects/${encodeURIComponent(projectRef)}/api-keys`
+  )
+  const service =
+    (Array.isArray(keys) ? keys : []).find((key) => {
+      const name = String(key.name ?? key.type ?? "").toLowerCase()
+      return name.includes("service_role") || name === "service_role"
+    }) ?? null
+  const serviceRole = typeof service?.api_key === "string" ? service.api_key.trim() : ""
+  if (!serviceRole) {
+    throw new PowerProviderError("Couldn't read the Supabase service role key for Auth users.", 502)
+  }
+
+  const projectUrl = (config.projectUrl || `https://${projectRef}.supabase.co`).replace(/\/$/, "")
+  const response = await fetch(
+    `${projectUrl}/auth/v1/admin/users?page=${page}&per_page=${perPage}`,
+    {
+      headers: {
+        authorization: `Bearer ${serviceRole}`,
+        apikey: serviceRole,
+      },
+      cache: "no-store",
+      signal: AbortSignal.timeout(20_000),
+    }
+  )
+  const data = (await response.json().catch(() => null)) as {
+    users?: Array<{
+      id?: string
+      email?: string | null
+      created_at?: string | null
+      last_sign_in_at?: string | null
+    }>
+    message?: string
+    error?: string
+  } | null
+  if (!response.ok) {
+    throw new PowerProviderError(
+      (typeof data?.message === "string" && data.message) ||
+        (typeof data?.error === "string" && data.error) ||
+        `Supabase Auth answered ${response.status}.`,
+      response.status >= 400 && response.status < 600 ? response.status : 502
+    )
+  }
+
+  const users = Array.isArray(data?.users) ? data.users : []
+  return users
+    .map((user) => ({
+      id: String(user.id ?? ""),
+      email: typeof user.email === "string" && user.email ? user.email : null,
+      createdAt: typeof user.created_at === "string" ? user.created_at : null,
+      lastSignInAt: typeof user.last_sign_in_at === "string" ? user.last_sign_in_at : null,
+    }))
+    .filter((user) => user.id)
+}
+
 export type SupabaseOrganization = { id: string; slug: string; name: string }
 
 export async function listSupabaseOrganizations(grant: SupabaseGrant): Promise<SupabaseOrganization[]> {

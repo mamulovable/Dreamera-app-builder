@@ -296,7 +296,7 @@ export const projectPowers = pgTable(
     projectId: uuid("project_id")
       .notNull()
       .references(() => projects.id, { onDelete: "cascade" }),
-    /** Catalog id: supabase | resend | paystack */
+    /** Catalog id: supabase | resend | brevo | paystack */
     powerId: text("power_id").notNull(),
     state: powerState("state").default("disconnected").notNull(),
     /** Sealed JSON credentials for Dreamera-wrapped Powers (Resend, Paystack). */

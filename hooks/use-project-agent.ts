@@ -43,7 +43,7 @@ export type AgentState = {
   /** Latest external API key the agent asked the person to paste (legacy Keys or Supabase secret). */
   secretRequest: { name: string; label: string } | null
   /** Latest Power the agent asked the person to connect. */
-  powerRequest: "supabase" | "resend" | "paystack" | null
+  powerRequest: "supabase" | "resend" | "brevo" | "paystack" | null
   /** When set with powerRequest supabase, Powers opens the API-secret form. */
   powerSecretRequest: { name: string; label: string } | null
 }

@@ -108,7 +108,7 @@ export function PowersDialog({
           <div className="min-w-0 space-y-0.5">
             <DialogTitle className="text-base font-semibold tracking-tight">Powers</DialogTitle>
             <DialogDescription>
-              Connect Supabase, Resend, and Paystack. Third-party API secrets live in Supabase — not Dreamera Keys.
+              Connect Supabase, Brevo, Resend, and Paystack. Third-party API secrets live in Supabase — not Dreamera Keys.
             </DialogDescription>
           </div>
         </DialogHeader>

@@ -516,8 +516,8 @@ const requestSecret = tool<typeof requestSecretSchema, PlannerContext>({
     if (!normalized) {
       return "Secret name rejected. Use an uppercase name like OPENWEATHER_API_KEY (letters, numbers, underscores)."
     }
-    if (/^(RESEND|PAYSTACK)_/.test(normalized) || normalized === "DATABASE_URL") {
-      return "That belongs under Powers (resend / paystack / supabase connect), not as a generic API secret."
+    if (/^(RESEND|BREVO|PAYSTACK)_/.test(normalized) || normalized === "DATABASE_URL") {
+      return "That belongs under Powers (resend / brevo / paystack / supabase connect), not as a generic API secret."
     }
 
     const powers = await listPowerStatuses(ctx.projectId)
@@ -564,18 +564,18 @@ const listPowersTool = tool<z.ZodObject<Record<string, never>>, PlannerContext>(
 })
 
 const requestPowerSchema = z.object({
-  powerId: z.enum(POWER_IDS).describe("supabase | resend | paystack"),
+  powerId: z.enum(POWER_IDS).describe("supabase | resend | brevo | paystack"),
   reason: z.string().describe("One sentence why this app needs the Power"),
 })
 
 const requestPower = tool<typeof requestPowerSchema, PlannerContext>({
   name: "request_power",
   description:
-    "Open the Powers dialog so the person can connect Supabase (database), Resend (transactional email), or Paystack (payments). Never use Keys/request_secret for these. Never ask them to paste credentials in chat.",
+    "Open the Powers dialog so the person can connect Supabase (database), Brevo or Resend (email), or Paystack (payments). Never use Keys/request_secret for these. Never ask them to paste credentials in chat.",
   parameters: requestPowerSchema,
   async execute({ powerId, reason }, runContext) {
     const ctx = runContext!.context
-    if (!isPowerId(powerId)) return "Unknown Power. Use supabase, resend, or paystack."
+    if (!isPowerId(powerId)) return "Unknown Power. Use supabase, resend, brevo, or paystack."
     const powers = await listPowerStatuses(ctx.projectId)
     const current = powers.find((power) => power.id === powerId)
     if (current?.state === "connected") {
@@ -586,11 +586,13 @@ const requestPower = tool<typeof requestPowerSchema, PlannerContext>({
       return "Supabase MCP is signed in but no project is bound yet. The Powers dialog is open — ask them to pick a Supabase project."
     }
     ctx.run.emit({ type: "power-request", powerId })
-    const guides: Record<typeof powerId, string> = {
+    const guides: Record<(typeof POWER_IDS)[number], string> = {
       supabase:
         "Tell them to click Connect with Supabase MCP, approve access in Supabase's UI, then pick a project if asked.",
       resend:
         "Tell them to open Powers → Resend, paste an API key (re_…) and from email in Dreamera's connect UI (not in chat).",
+      brevo:
+        "Tell them to open Powers → Brevo, paste an API key and a verified sender email (domain DNS optional to start) in Dreamera's connect UI (not in chat). Prefer Brevo for customer broadcasts from App Ops.",
       paystack:
         "Tell them to open Powers → Paystack, paste secret + public keys in Dreamera's connect UI (not in chat).",
     }
