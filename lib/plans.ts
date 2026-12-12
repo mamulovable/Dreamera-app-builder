@@ -81,18 +81,26 @@ export function formatNgnPrice(amount: number) {
   return `₦${amount.toLocaleString("en-NG")}`
 }
 
+/** Prefer env labels only when they look like naira; ignore leftover USD ($20) from older deploys. */
+function envPriceLabel(raw: string | undefined) {
+  const label = raw?.trim()
+  if (!label) return null
+  if (/^\$|usd/i.test(label)) return null
+  return label
+}
+
 export function planPriceLabel(plan: PaidPlanId) {
   const fromEnv =
     plan === "starter"
-      ? process.env.NEXT_PUBLIC_STARTER_PRICE_LABEL
+      ? envPriceLabel(process.env.NEXT_PUBLIC_STARTER_PRICE_LABEL)
       : plan === "builder"
-        ? process.env.NEXT_PUBLIC_BUILDER_PRICE_LABEL
-        : process.env.NEXT_PUBLIC_PRO_PRICE_LABEL
-  return fromEnv?.trim() || formatNgnPrice(PLAN_PRICE_NGN[plan])
+        ? envPriceLabel(process.env.NEXT_PUBLIC_BUILDER_PRICE_LABEL)
+        : envPriceLabel(process.env.NEXT_PUBLIC_PRO_PRICE_LABEL)
+  return fromEnv || formatNgnPrice(PLAN_PRICE_NGN[plan])
 }
 
 /** @deprecated Prefer planPriceLabel("pro"). Kept so older imports keep working. */
-export const PRO_PRICE_LABEL = process.env.NEXT_PUBLIC_PRO_PRICE_LABEL || formatNgnPrice(PLAN_PRICE_NGN.pro)
+export const PRO_PRICE_LABEL = planPriceLabel("pro")
 
 /** @deprecated Prefer approxMonthlyCredits("pro") / weeklyCreditsFor. */
 export const PRO_MONTHLY_CREDITS = PLAN_WEEKLY_CREDITS.pro * 4
