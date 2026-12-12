@@ -129,8 +129,8 @@ export async function getCurrentUser(): Promise<SessionUser | null> {
   // Free drip: once per UTC day into permanent credits (capped per month).
   const daily = await ensureDailyCredits(user.id, user.plan).catch(() => 0)
   if (daily > 0) user = { ...user, credits: user.credits + daily }
-  // Paid plans: refill the period pool once per UTC week.
+  // Paid plans: add this week's credits (unused ones roll within the month).
   const weekly = await ensureWeeklyCredits(user.id, user.plan).catch(() => 0)
-  if (weekly > 0) user = { ...user, monthlyCredits: weekly }
+  if (weekly > 0) user = { ...user, monthlyCredits: user.monthlyCredits + weekly }
   return toSessionUser(user, session.user)
 }

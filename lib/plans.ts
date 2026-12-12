@@ -39,18 +39,21 @@ export const FREE_DAILY_CREDITS = 5
 /** Cap on daily free grants in a UTC calendar month. */
 export const FREE_DAILY_MONTHLY_CAP = 30
 
-/** Weekly credit refill for each paid plan (Tensor-style). */
+/**
+ * Weekly credit refill for each paid plan (Tensor-style).
+ * Unused credits roll within the billing month (capped at ~4 weeks).
+ */
 export const PLAN_WEEKLY_CREDITS: Record<PaidPlanId, number> = {
-  starter: 3,
-  builder: 6,
-  pro: 19,
+  starter: 8,
+  builder: 20,
+  pro: 40,
 }
 
 /** Monthly subscription price in naira. */
 export const PLAN_PRICE_NGN: Record<PaidPlanId, number> = {
   starter: 2_000,
   builder: 5_000,
-  pro: 15_000,
+  pro: 10_000,
 }
 
 export function weeklyCreditsFor(plan: PlanId) {
@@ -111,7 +114,7 @@ export const PLANS: Record<
   free: {
     name: "Free",
     maxProjects: 2,
-    maxScreens: 5,
+    maxScreens: 3,
     nativePublish: false,
     tagline: "Try Dreamera on real ideas.",
   },

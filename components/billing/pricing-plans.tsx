@@ -156,7 +156,9 @@ export function PricingPlans({ checkout, reference, canceled }: { checkout: bool
         </p>
       )}
 
-      <p className="text-center text-sm text-muted-foreground">Priced by the month. Usage credits refill every week.</p>
+      <p className="text-center text-sm text-muted-foreground">
+        Priced by the month. Usage credits refill every week — unused credits roll until month end.
+      </p>
 
       <div className="mx-auto grid max-w-6xl items-stretch gap-5 sm:grid-cols-2 xl:grid-cols-4">
         <PlanCard

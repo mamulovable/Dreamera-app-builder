@@ -54,7 +54,7 @@ export function PlanUsage({ user, projectCount }: { user: SessionUser; projectCo
               ? `${FREE_DAILY_CREDITS} free credits drip each day (up to ${FREE_DAILY_MONTHLY_CAP}/mo). Permanent credits never expire.`
               : user.cancelAtPeriodEnd
                 ? `Weekly credits end with ${PLANS[user.plan].name} on ${periodEnd}.`
-                : `${weeklyCreditsFor(user.plan)} credits refill each week. Plan renews ${periodEnd ? `on ${periodEnd}` : "monthly"}.`}
+                : `${weeklyCreditsFor(user.plan)} credits refill each week (unused roll until month end). Plan renews ${periodEnd ? `on ${periodEnd}` : "monthly"}.`}
         </p>
       </div>
 

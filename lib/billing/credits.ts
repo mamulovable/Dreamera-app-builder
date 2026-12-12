@@ -369,8 +369,8 @@ export async function claimProjectSlot(tx: Transaction, userId: number) {
 }
 
 /**
- * Replaces the period credit pool with `amount`. Used for weekly paid refills
- * and the first grant after checkout. Once per `reference`.
+ * Sets the period credit pool to exactly `amount` (used on checkout / renewal).
+ * Once per `reference`.
  */
 export async function grantPeriodCredits(userId: number, amount: number, reference: string, reason: CreditReason = "weekly") {
   if (amount < 0) return false
@@ -393,34 +393,64 @@ export async function grantPeriodCredits(userId: number, amount: number, referen
   })
 }
 
-/** Grants this week's credits for a paid plan. Idempotent per UTC week. */
+/**
+ * Adds this week's credits onto the period pool so unused credits roll within
+ * the month. Caps the pool at ~4 weeks. Idempotent per UTC week.
+ * Returns how many credits were actually added.
+ */
 export async function ensureWeeklyCredits(userId: number, plan: PlanId) {
   if (!isPaidPlan(plan)) return 0
-  const amount = weeklyCreditsFor(plan)
-  if (amount <= 0) return 0
+  const weekly = weeklyCreditsFor(plan)
+  if (weekly <= 0) return 0
   const week = utcWeekKey()
-  const granted = await grantPeriodCredits(userId, amount, `weekly:${userId}:${week}`, "weekly")
-  return granted ? amount : 0
+  const monthCap = weekly * 4
+
+  return db.transaction(async (tx) => {
+    const [user] = await tx.select().from(users).where(eq(users.id, userId)).for("update")
+    const room = Math.max(0, monthCap - user.monthlyCredits)
+    const add = Math.min(weekly, room)
+    // Still record the week even when the pool is already at the monthly cap,
+    // so we don't retry-add every request.
+    const saved = await tx
+      .insert(creditTransactions)
+      .values({
+        userId,
+        amount: add,
+        balanceAfter: user.credits + user.monthlyCredits + add,
+        reason: "weekly",
+        reference: `weekly:${userId}:${week}`,
+      })
+      .onConflictDoNothing()
+      .returning({ id: creditTransactions.id })
+    if (saved.length === 0) return 0
+    if (add > 0) {
+      await tx.update(users).set({ monthlyCredits: user.monthlyCredits + add }).where(eq(users.id, userId))
+    }
+    return add
+  })
 }
 
-/** First refill after a paid checkout or invoice (fills this UTC week). */
+/**
+ * First fill after checkout, or reset on invoice renewal: start the period with
+ * one week's credits (further weeks add via ensureWeeklyCredits).
+ */
 export async function grantPlanCredits(userId: number, plan: PaidPlanId, reference: string) {
-  const amount = weeklyCreditsFor(plan)
+  const weekly = weeklyCreditsFor(plan)
   const week = utcWeekKey()
-  // Prefer the stable week key so session refill and invoice agree.
-  const granted = await grantPeriodCredits(userId, amount, `weekly:${userId}:${week}`, "weekly")
-  if (!granted) return
+  // Renewal resets leftover period credits, then opens this week.
+  const reset = await grantPeriodCredits(userId, weekly, reference, "renewal")
+  if (!reset) return
+  // Mark this week as already granted so ensureWeeklyCredits won't double-add.
   const [user] = await db.select().from(users).where(eq(users.id, userId))
   if (!user) return
-  // Record the invoice/checkout so retries of the same payment are no-ops.
   await db
     .insert(creditTransactions)
     .values({
       userId,
       amount: 0,
       balanceAfter: user.credits + user.monthlyCredits,
-      reason: "renewal",
-      reference,
+      reason: "weekly",
+      reference: `weekly:${userId}:${week}`,
     })
     .onConflictDoNothing()
 }

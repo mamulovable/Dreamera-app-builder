@@ -423,7 +423,8 @@ function LandingPricing() {
       </div>
 
       <p className="mt-6 text-center text-sm text-muted-foreground">
-        Pro ({planPriceLabel("pro")}/mo) unlocks app-store exports. Full details on{" "}
+        Pro ({planPriceLabel("pro")}/mo) unlocks app-store exports. Free apps are capped at {PLANS.free.maxScreens}{" "}
+        screens. Full details on{" "}
         <Link href="/pricing" className="font-medium text-brand-dark underline-offset-4 hover:underline">
           the pricing page
         </Link>

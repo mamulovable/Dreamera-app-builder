@@ -40,7 +40,7 @@ const QUESTIONS = [
   },
   {
     question: "How do weekly credits work?",
-    answer: `Paid plans are priced monthly in naira (${planPriceLabel("starter")} / ${planPriceLabel("builder")} / ${planPriceLabel("pro")}), and usage credits refill every UTC week — Starter ${PLAN_WEEKLY_CREDITS.starter}, Builder ${PLAN_WEEKLY_CREDITS.builder}, Pro ${PLAN_WEEKLY_CREDITS.pro}. Free gets ${FREE_DAILY_CREDITS}/day (up to ${FREE_DAILY_MONTHLY_CAP}/mo) that never expire.`,
+    answer: `Paid plans are priced monthly in naira (${planPriceLabel("starter")} / ${planPriceLabel("builder")} / ${planPriceLabel("pro")}). Credits refill every UTC week — Starter ${PLAN_WEEKLY_CREDITS.starter}, Builder ${PLAN_WEEKLY_CREDITS.builder}, Pro ${PLAN_WEEKLY_CREDITS.pro} — and unused credits roll until month end. Free gets ${FREE_DAILY_CREDITS}/day (up to ${FREE_DAILY_MONTHLY_CAP}/mo) that never expire, with up to ${PLANS.free.maxScreens} screens per project.`,
   },
   {
     question: "Can I downgrade at any time?",

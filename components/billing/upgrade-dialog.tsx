@@ -110,7 +110,7 @@ function UpgradeDialog({ reason, open, onOpenChange }: { reason: UpgradeReason; 
             <DialogTitle className="text-lg font-semibold tracking-tight">You&apos;ve used this week&apos;s credits</DialogTitle>
             <DialogDescription>
               {user?.currentPeriodEnd && !user.cancelAtPeriodEnd && isPaidPlan(user.plan)
-                ? `You'll get ${weeklyCreditsFor(user.plan)} more at the next weekly refill. Your plan renews on ${format(new Date(user.currentPeriodEnd), "MMMM d")}.`
+                ? `You'll get ${weeklyCreditsFor(user.plan)} more at the next weekly refill (unused credits roll until month end). Your plan renews on ${format(new Date(user.currentPeriodEnd), "MMMM d")}.`
                 : "You don't have enough credits left for this."}
             </DialogDescription>
           </DialogHeader>
