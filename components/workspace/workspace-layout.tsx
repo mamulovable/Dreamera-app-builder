@@ -295,8 +295,8 @@ export function WorkspaceLayout({
       onOpenChange={setOpsDialogOpen}
       onOpenPublish={() => setPublishDialogOpen(true)}
       onOpenBackend={() => setBackendDialogOpen(true)}
-      onOpenPowers={() => {
-        setPowerFocus("supabase")
+      onOpenPowers={(powerId = "supabase") => {
+        setPowerFocus(powerId)
         setPowersDialogOpen(true)
       }}
     />

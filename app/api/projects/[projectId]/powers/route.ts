@@ -38,7 +38,7 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ p
   if (failure) return failure
 
   const body = (await request.json().catch(() => null)) as { powerId?: unknown } | null
-  if (!isPowerId(body?.powerId)) return error("Send a Power id: supabase, resend, or paystack.", 400)
+  if (!isPowerId(body?.powerId)) return error("Send a Power id: supabase, resend, brevo, or paystack.", 400)
 
   await deletePower(project.id, body.powerId)
   const powers = await listPowerStatuses(project.id)

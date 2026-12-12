@@ -28,25 +28,34 @@ export type OpsSummary = {
     dashboardUrl: string | null
     authUsersUrl: string | null
   }
+  brevo: {
+    connected: boolean
+    fromEmail: string | null
+  }
   users: OpsUser[] | null
   usersSource: "supabase" | null
   usersError: string | null
   /** Honest guidance when we can't list users in-product (default CloudHike auth path). */
   usersHint: string | null
+  /** How many emails a Starter+ broadcast can target right now. */
+  broadcastRecipients: number
 }
 
 /** Owner-facing snapshot for the App Ops dialog. Never returns secrets. */
 export async function getOpsSummary(projectId: string, userId: number, plan: PlanId): Promise<OpsSummary> {
   const paid = isPaidPlan(plan)
-  const [backend, web, supabaseRow] = await Promise.all([
+  const [backend, web, supabaseRow, brevoRow] = await Promise.all([
     getBackendStatus(projectId, userId),
     getWebPublish(projectId, userId).catch(() => null),
     getPowerRow(projectId, "supabase"),
+    getPowerRow(projectId, "brevo"),
   ])
 
   const supabaseConfig = (supabaseRow?.config ?? {}) as Record<string, string>
   const projectRef = supabaseRow?.state === "connected" ? supabaseConfig.projectRef?.trim() || null : null
   const supabaseConnected = Boolean(projectRef)
+  const brevoConfig = (brevoRow?.config ?? {}) as Record<string, string>
+  const brevoConnected = brevoRow?.state === "connected"
   const hasAuth = backend.services.some((service) => service.type === "auth")
 
   let users: OpsUser[] | null = null
@@ -55,7 +64,7 @@ export async function getOpsSummary(projectId: string, userId: number, plan: Pla
   let usersHint: string | null = null
 
   if (!paid) {
-    usersHint = "App Ops is part of paid plans. Upgrade to manage customers and keep shipping updates."
+    usersHint = "App Ops is on Starter and higher — manage customers and email them after you ship."
   } else if (supabaseConnected && projectRef) {
     try {
       const listed = await listSupabaseAuthUsers(projectId, { page: 1, perPage: 50 })
@@ -70,12 +79,14 @@ export async function getOpsSummary(projectId: string, userId: number, plan: Pla
     }
   } else if (hasAuth && backend.dashboardUrl) {
     usersHint =
-      "This app signs people in with CloudHike Auth. Open your CloudHike dashboard to see accounts. Connect Supabase Power to list Auth users here."
+      "This app signs people in with CloudHike Auth. Open your CloudHike dashboard to see accounts. Connect Supabase Power to list Auth users and email them from Ops."
   } else if (backend.accountConnected || backend.state === "ready") {
     usersHint = "Connect Authentication on the backend (or Supabase Power) so your app can sign people up — then you’ll manage them here."
   } else {
     usersHint = "Connect a backend or Supabase Power first. App Ops shows your live site and customer signups once those are ready."
   }
+
+  const broadcastRecipients = users?.filter((row) => row.email).length ?? 0
 
   return {
     paid,
@@ -100,9 +111,14 @@ export async function getOpsSummary(projectId: string, userId: number, plan: Pla
       dashboardUrl: projectRef ? `https://supabase.com/dashboard/project/${encodeURIComponent(projectRef)}` : null,
       authUsersUrl: projectRef ? supabaseAuthUsersDashboardUrl(projectRef) : null,
     },
+    brevo: {
+      connected: brevoConnected,
+      fromEmail: brevoConnected ? brevoConfig.fromEmail?.trim() || null : null,
+    },
     users,
     usersSource,
     usersError,
     usersHint,
+    broadcastRecipients,
   }
 }

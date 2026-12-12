@@ -4,6 +4,7 @@ import { and, eq } from "drizzle-orm"
 
 import { db, projects } from "@/db"
 import { ensureProjectSchema } from "@/lib/db-schema"
+import { validateBrevoConnect } from "@/lib/powers/brevo"
 import { validatePaystackConnect } from "@/lib/powers/paystack"
 import { PowerProviderError } from "@/lib/powers/errors"
 import { validateResendConnect } from "@/lib/powers/resend"
@@ -54,7 +55,7 @@ async function ownedProject(projectId: string) {
 export async function GET(request: NextRequest, { params }: { params: Promise<{ projectId: string; powerId: string }> }) {
   const { projectId, powerId } = await params
   if (!isPowerId(powerId) || powerId !== "supabase") {
-    return error("Only Supabase uses the MCP OAuth redirect. Use POST to connect Resend or Paystack.", 400)
+    return error("Only Supabase uses the MCP OAuth redirect. Use POST to connect Resend, Brevo, or Paystack.", 400)
   }
 
   const { failure, project } = await ownedProject(projectId)
@@ -88,7 +89,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 }
 
 /**
- * Dreamera MCP connect UI for Resend/Paystack (credentials POST),
+ * Dreamera MCP connect UI for Resend/Brevo/Paystack (credentials POST),
  * or Supabase project binding after OAuth (`{ projectRef }`).
  */
 export async function POST(request: NextRequest, { params }: { params: Promise<{ projectId: string; powerId: string }> }) {
@@ -109,6 +110,17 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         state: "connected",
         credentials,
         config: { fromEmail: credentials.fromEmail },
+        error: null,
+      })
+    } else if (powerId === "brevo") {
+      const credentials = validateBrevoConnect(body)
+      await upsertPower(project.id, "brevo", {
+        state: "connected",
+        credentials,
+        config: {
+          fromEmail: credentials.fromEmail,
+          ...(credentials.fromName ? { fromName: credentials.fromName } : {}),
+        },
         error: null,
       })
     } else if (powerId === "paystack") {

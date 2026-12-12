@@ -252,7 +252,7 @@ What to do:
 1. Call \`list_powers\`. If the Power isn't connected, call \`request_power\` so the Powers dialog opens.
 2. Tell them in plain words how to connect:
    - **supabase** → Connect with Supabase MCP (approve in Supabase's UI, then pick a project if asked)
-   - **resend** / **paystack** → Dreamera's connect UI inside Powers (credentials never in chat)
+   - **resend** / **brevo** / **paystack** → Dreamera's connect UI inside Powers (credentials never in chat)
 3. After it's connected, wire screens with helpers from \`@/lib/powers\` via \`update_app\`:
    - \`getSupabaseConfig()\` — project URL + anon key for the client
    - \`sendPowerEmail({ to, subject, text })\` — Resend

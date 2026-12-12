@@ -1039,6 +1039,18 @@ export async function sendPowerEmail(input: {
   return powerFetch("/resend", { method: "POST", body: JSON.stringify(input) }) as Promise<{ ok: boolean; id: string | null }>;
 }
 
+/** Send transactional email through Brevo Power (verified sender; domain DNS optional to start). */
+export async function sendBrevoEmail(input: {
+  to: string | string[];
+  subject: string;
+  text?: string;
+  html?: string;
+  from?: string;
+  fromName?: string;
+}) {
+  return powerFetch("/brevo", { method: "POST", body: JSON.stringify(input) }) as Promise<{ ok: boolean; id: string | null }>;
+}
+
 /** Start a Paystack checkout. Amount is in the smallest currency unit. */
 export async function initializePaystackPayment(input: {
   email: string;

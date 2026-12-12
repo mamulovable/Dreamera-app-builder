@@ -49,6 +49,38 @@ export const POWER_CATALOG: Record<PowerId, PowerDefinition> = {
       },
     ],
   },
+  brevo: {
+    id: "brevo",
+    name: "Brevo",
+    shortName: "Brevo",
+    description:
+      "Email your app’s customers from App Ops (and from the app). Start with a verified sender — full domain auth optional later.",
+    category: "email",
+    connectKind: "dreamera_mcp",
+    docsUrl: "https://developers.brevo.com/docs/getting-started",
+    dashboardUrl: "https://app.brevo.com/settings/keys/api",
+    fields: [
+      {
+        key: "apiKey",
+        label: "API key",
+        placeholder: "xkeysib-…",
+        secret: true,
+        hint: "Brevo → SMTP & API → API Keys. Create a key, then paste it here.",
+      },
+      {
+        key: "fromEmail",
+        label: "From email",
+        placeholder: "you@gmail.com",
+        hint: "Must be a verified sender in Brevo (code emailed to that address). Domain DNS not required to start.",
+      },
+      {
+        key: "fromName",
+        label: "From name",
+        placeholder: "Your app",
+        hint: "Display name people see in their inbox.",
+      },
+    ],
+  },
   paystack: {
     id: "paystack",
     name: "Paystack",

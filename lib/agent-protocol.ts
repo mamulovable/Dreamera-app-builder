@@ -356,8 +356,8 @@ export type AgentEvent =
   | { type: "backend"; backend: BackendStatus }
   /** @deprecated Dreamera Keys — kept so old streams don't break. Prefer power-secret-request. */
   | { type: "secret-request"; name: string; label: string }
-  /** Opens the Powers dialog focused on one Power (supabase | resend | paystack). */
-  | { type: "power-request"; powerId: "supabase" | "resend" | "paystack" }
+  /** Opens the Powers dialog focused on one Power (supabase | resend | brevo | paystack). */
+  | { type: "power-request"; powerId: "supabase" | "resend" | "brevo" | "paystack" }
   /** Opens Powers → Supabase to store a third-party API secret in Supabase (never in chat). */
   | { type: "power-secret-request"; name: string; label: string }
   | { type: "error"; message: string }
