@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/resizable"
 import { AiDialog } from "@/components/workspace/ai-dialog"
 import { BackendDialog } from "@/components/workspace/backend-dialog"
+import { OpsDialog } from "@/components/workspace/ops-dialog"
 import { PowersDialog } from "@/components/workspace/powers-dialog"
 import { isPowerConnected, type PowerConnectResult, type PowerId } from "@/lib/powers/protocol"
 import { CanvasPanel } from "@/components/workspace/canvas-panel"
@@ -109,6 +110,7 @@ export function WorkspaceLayout({
   const [aiDialogOpen, setAiDialogOpen] = React.useState(false)
   const [backendDialogOpen, setBackendDialogOpen] = React.useState(backendConnectResult !== null)
   const [powersDialogOpen, setPowersDialogOpen] = React.useState(powerConnect !== null)
+  const [opsDialogOpen, setOpsDialogOpen] = React.useState(false)
   const [powersConnected, setPowersConnected] = React.useState(0)
   const [powerFocus, setPowerFocus] = React.useState<PowerId | null>(powerConnect?.powerId ?? null)
   const [powerNotice, setPowerNotice] = React.useState<PowerConnectResult | null>(powerConnect?.result ?? null)
@@ -182,6 +184,7 @@ export function WorkspaceLayout({
         setPowerSecretRequest(null)
         setPowersDialogOpen(true)
       }}
+      onOpenOps={() => setOpsDialogOpen(true)}
       onShare={() => setShareDialogOpen(true)}
       onDownload={() => setDownloadDialogOpen(true)}
       onPushToGitHub={() => setGithubDialogOpen(true)}
@@ -285,6 +288,20 @@ export function WorkspaceLayout({
     />
   ) : null
 
+  const opsDialog = !readOnly ? (
+    <OpsDialog
+      projectId={project.id}
+      open={opsDialogOpen}
+      onOpenChange={setOpsDialogOpen}
+      onOpenPublish={() => setPublishDialogOpen(true)}
+      onOpenBackend={() => setBackendDialogOpen(true)}
+      onOpenPowers={() => {
+        setPowerFocus("supabase")
+        setPowersDialogOpen(true)
+      }}
+    />
+  ) : null
+
   const clearPowerRequest = agent.clearPowerRequest
   const clearPowerSecretRequest = agent.clearPowerSecretRequest
   React.useEffect(() => {
@@ -375,6 +392,7 @@ export function WorkspaceLayout({
         {aiDialog}
         {backendDialog}
         {powersDialog}
+        {opsDialog}
         {exportDialogs}
         <ResizablePanelGroup orientation="horizontal" className="min-h-0 flex-1">
           <ResizablePanel id="chat" defaultSize="24%" minSize={280} maxSize="40%">
@@ -399,6 +417,7 @@ export function WorkspaceLayout({
       {aiDialog}
       {backendDialog}
       {powersDialog}
+      {opsDialog}
       {exportDialogs}
       <div className="flex min-h-0 flex-1 flex-col">
         <div className="min-h-0 flex-1">
