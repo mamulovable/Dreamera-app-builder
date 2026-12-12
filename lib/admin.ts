@@ -368,7 +368,29 @@ export async function getAdminBuilderUsage() {
       .from(builderCalls)
       .where(gte(builderCalls.createdAt, since))
       .groupBy(dayKey),
-    db.select().from(builderCalls).orderBy(desc(builderCalls.createdAt)).limit(80),
+    db
+      .select({
+        id: builderCalls.id,
+        userId: builderCalls.userId,
+        projectId: builderCalls.projectId,
+        userEmail: builderCalls.userEmail,
+        projectTitle: builderCalls.projectTitle,
+        kind: builderCalls.kind,
+        label: builderCalls.label,
+        provider: builderCalls.provider,
+        model: builderCalls.model,
+        status: builderCalls.status,
+        inputTokens: builderCalls.inputTokens,
+        cachedInputTokens: builderCalls.cachedInputTokens,
+        outputTokens: builderCalls.outputTokens,
+        totalTokens: builderCalls.totalTokens,
+        error: builderCalls.error,
+        durationMs: builderCalls.durationMs,
+        createdAt: builderCalls.createdAt,
+      })
+      .from(builderCalls)
+      .orderBy(desc(builderCalls.createdAt))
+      .limit(80),
     db
       .select({
         projectId: builderCalls.projectId,

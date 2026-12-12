@@ -1,6 +1,9 @@
 import { AdminShell } from "@/components/admin/admin-shell"
 import { requireAdminPage } from "@/lib/admin"
 
+/** Admin always reads live DB rows — never prerender at build time. */
+export const dynamic = "force-dynamic"
+
 export const metadata = {
   title: "Admin — Dreamera",
   robots: { index: false, follow: false },
