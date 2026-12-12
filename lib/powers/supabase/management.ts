@@ -153,3 +153,59 @@ export async function ensureDreameraExternalFunction(projectId: string) {
 export function secretsDashboardUrl(projectRef: string) {
   return `https://supabase.com/dashboard/project/${encodeURIComponent(projectRef)}/settings/functions`
 }
+
+export type SupabaseOrganization = { id: string; slug: string; name: string }
+
+export async function listSupabaseOrganizations(grant: SupabaseGrant): Promise<SupabaseOrganization[]> {
+  const orgs = await management<Array<{ id?: string; slug?: string; name?: string }>>(grant, "/organizations")
+  return (Array.isArray(orgs) ? orgs : [])
+    .map((org) => ({
+      id: String(org.id ?? org.slug ?? ""),
+      slug: String(org.slug ?? ""),
+      name: String(org.name ?? org.slug ?? ""),
+    }))
+    .filter((org) => org.slug)
+}
+
+/** Creates a Supabase project via the Management API, then returns its ref. */
+export async function createSupabaseProject(
+  grant: SupabaseGrant,
+  input: { name: string; organizationSlug: string; region?: string; dbPass?: string }
+) {
+  const name = input.name.trim()
+  const organizationSlug = input.organizationSlug.trim()
+  if (!name) throw new PowerProviderError("Enter a project name.")
+  if (!organizationSlug) throw new PowerProviderError("Pick a Supabase organization.")
+
+  const dbPass =
+    input.dbPass?.trim() ||
+    `Dr${randomPassword()}!` // Meets typical complexity rules without asking the person for a DB password.
+
+  const created = await management<{ id?: string; ref?: string; name?: string; region?: string }>(
+    grant,
+    "/projects",
+    {
+      method: "POST",
+      body: JSON.stringify({
+        name,
+        organization_slug: organizationSlug,
+        db_pass: dbPass,
+        ...(input.region?.trim() ? { region: input.region.trim() } : {}),
+      }),
+    }
+  )
+
+  const ref = String(created?.ref ?? created?.id ?? "").trim()
+  if (!ref) throw new PowerProviderError("Supabase created the project but didn't return a ref.")
+  return {
+    ref,
+    name: String(created?.name ?? name),
+    region: typeof created?.region === "string" ? created.region : input.region ?? null,
+  }
+}
+
+function randomPassword() {
+  const bytes = new Uint8Array(18)
+  crypto.getRandomValues(bytes)
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("")
+}
