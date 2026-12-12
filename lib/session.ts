@@ -2,9 +2,9 @@ import { cookies } from "next/headers"
 import { eq } from "drizzle-orm"
 
 import { db, users, type User } from "@/db"
-import { endProPlan, ensureDailyCredits } from "@/lib/billing/credits"
+import { endProPlan, ensureDailyCredits, ensureWeeklyCredits } from "@/lib/billing/credits"
 import { getAuthSession, type AuthUser } from "@/lib/cloudhike-auth"
-import type { PlanId } from "@/lib/plans"
+import { isPaidPlan, type PlanId } from "@/lib/plans"
 
 export const SESSION_COOKIE = "appforge_session"
 export const OAUTH_STATE_COOKIE = "appforge_oauth_state"
@@ -112,10 +112,10 @@ export async function getCurrentUser(): Promise<SessionUser | null> {
   if (!session) return null
 
   let user = await ensureUser(session.user)
-  // A scheduled cancellation, or a month paid outside Bachs, ends when that date passes.
-  // An active Bachs subscription renews on its own, so a late invoice must not drop Pro.
+  // A scheduled cancellation, or a period paid outside Bachs, ends when that date passes.
+  // An active Bachs subscription renews on its own, so a late invoice must not drop the plan.
   const renewsWithBachs = user.stripeSubscriptionId?.startsWith("sub_") && !user.cancelAtPeriodEnd
-  if (user.plan === "pro" && user.currentPeriodEnd && user.currentPeriodEnd.getTime() <= Date.now() && !renewsWithBachs) {
+  if (isPaidPlan(user.plan) && user.currentPeriodEnd && user.currentPeriodEnd.getTime() <= Date.now() && !renewsWithBachs) {
     await endProPlan(user.id, `ended:period:${user.currentPeriodEnd.toISOString()}`)
     user = {
       ...user,
@@ -127,7 +127,10 @@ export async function getCurrentUser(): Promise<SessionUser | null> {
     }
   }
   // Free drip: once per UTC day into permanent credits (capped per month).
-  const granted = await ensureDailyCredits(user.id, user.plan).catch(() => 0)
-  if (granted > 0) user = { ...user, credits: user.credits + granted }
+  const daily = await ensureDailyCredits(user.id, user.plan).catch(() => 0)
+  if (daily > 0) user = { ...user, credits: user.credits + daily }
+  // Paid plans: refill the period pool once per UTC week.
+  const weekly = await ensureWeeklyCredits(user.id, user.plan).catch(() => 0)
+  if (weekly > 0) user = { ...user, monthlyCredits: weekly }
   return toSessionUser(user, session.user)
 }

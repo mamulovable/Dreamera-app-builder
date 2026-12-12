@@ -14,8 +14,8 @@ import {
   FREE_DAILY_MONTHLY_CAP,
   FREE_SIGNUP_CREDITS,
   PLANS,
-  PRO_MONTHLY_CREDITS,
-  PRO_PRICE_LABEL,
+  planPriceLabel,
+  weeklyCreditsFor,
 } from "@/lib/plans"
 import { cn } from "@/lib/utils"
 import {
@@ -311,18 +311,41 @@ function PossibilitiesSection() {
 }
 
 function LandingPricing() {
-  const freeFeatures = [
-    `${FREE_SIGNUP_CREDITS} welcome + ${FREE_DAILY_CREDITS}/day (max ${FREE_DAILY_MONTHLY_CAP}/mo)`,
-    `${PLANS.free.maxProjects} projects`,
-    `Up to ${PLANS.free.maxScreens} screens per project`,
-    "Publish as a website",
-  ]
-  const proFeatures = [
-    `${PRO_MONTHLY_CREDITS.toLocaleString()} credits every month`,
-    "Unlimited projects",
-    `Up to ${PLANS.pro.maxScreens} screens per project`,
-    "Publish as a website",
-    "Export for iOS and Android",
+  const cards = [
+    {
+      plan: "free" as const,
+      price: "₦0",
+      period: "forever",
+      features: [
+        `${FREE_SIGNUP_CREDITS} welcome + ${FREE_DAILY_CREDITS}/day (max ${FREE_DAILY_MONTHLY_CAP}/mo)`,
+        `${PLANS.free.maxProjects} projects`,
+        `Up to ${PLANS.free.maxScreens} screens per project`,
+        "Publish as a website",
+      ],
+    },
+    {
+      plan: "starter" as const,
+      price: planPriceLabel("starter"),
+      period: "per month",
+      features: [
+        `${weeklyCreditsFor("starter")} credits every week`,
+        `${PLANS.starter.maxProjects} projects`,
+        `Up to ${PLANS.starter.maxScreens} screens per project`,
+        "Publish as a website",
+      ],
+    },
+    {
+      plan: "builder" as const,
+      price: planPriceLabel("builder"),
+      period: "per month",
+      featured: true,
+      features: [
+        `${weeklyCreditsFor("builder")} credits every week`,
+        "Unlimited projects",
+        `Up to ${PLANS.builder.maxScreens} screens per project`,
+        "Publish as a website",
+      ],
+    },
   ]
 
   return (
@@ -330,84 +353,77 @@ function LandingPricing() {
       <div className="mx-auto max-w-2xl text-center">
         <Eyebrow>Pricing</Eyebrow>
         <h2 className="mt-4 text-3xl font-semibold tracking-tight text-balance sm:text-5xl sm:leading-[1.08]">
-          Pricing plans for every need
+          Priced in naira for Nigerian builders
         </h2>
         <p className="mt-5 text-base text-pretty text-muted-foreground sm:text-lg">
-          Start free, and upgrade when you&apos;re ready to ship to the app stores.
+          Start free. Paid plans from {planPriceLabel("starter")}/month — credits refill every week.
         </p>
       </div>
 
-      <div className="mx-auto mt-12 grid max-w-4xl items-stretch gap-5 md:grid-cols-2">
-        <article className="flex flex-col gap-6 rounded-[2rem] border border-border/70 bg-card/70 p-7 shadow-[0_24px_60px_-36px_rgba(76,29,149,0.35)] backdrop-blur-xl">
-          <div>
-            <h3 className="text-lg font-semibold tracking-tight">{PLANS.free.name}</h3>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Start with a dream and build your first apps.
-            </p>
-            <p className="mt-5 flex items-baseline gap-1.5">
-              <span className="text-5xl font-semibold tracking-tight">$0</span>
-              <span className="text-sm text-muted-foreground">forever</span>
-            </p>
-          </div>
-          <a
-            href="#composer"
-            className="inline-flex h-11 items-center justify-center rounded-full border border-border bg-background px-5 text-sm font-semibold transition-colors hover:bg-muted"
+      <div className="mx-auto mt-12 grid max-w-5xl items-stretch gap-5 md:grid-cols-3">
+        {cards.map((card) => (
+          <article
+            key={card.plan}
+            className={cn(
+              "relative flex flex-col gap-6 overflow-hidden rounded-[2rem] p-7",
+              card.featured
+                ? "bg-linear-to-br from-brand to-brand-deep text-white shadow-xl shadow-brand/30"
+                : "border border-border/70 bg-card/70 shadow-[0_24px_60px_-36px_rgba(76,29,149,0.35)] backdrop-blur-xl"
+            )}
           >
-            Get started free
-          </a>
-          <ul className="space-y-3">
-            {freeFeatures.map((item) => (
-              <li key={item} className="flex gap-2.5 text-sm">
-                <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-brand/10 text-brand-dark">
-                  <CheckIcon className="size-3" />
-                </span>
-                {item}
-              </li>
-            ))}
-          </ul>
-        </article>
-
-        <article className="relative flex flex-col gap-6 overflow-hidden rounded-[2rem] bg-linear-to-br from-brand to-brand-deep p-7 text-white shadow-xl shadow-brand/30">
-          <div
-            aria-hidden
-            className="pointer-events-none absolute -top-16 -right-10 size-48 rounded-full bg-brand-accent/30 blur-3xl"
-          />
-          <div className="relative">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-lg font-semibold tracking-tight">{PLANS.pro.name}</h3>
-              <span className="rounded-full bg-white/20 px-2.5 py-0.5 text-xs font-medium">
-                Recommended
-              </span>
+            {card.featured && (
+              <div aria-hidden className="pointer-events-none absolute -top-16 -right-10 size-48 rounded-full bg-brand-accent/30 blur-3xl" />
+            )}
+            <div className="relative">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-lg font-semibold tracking-tight">{PLANS[card.plan].name}</h3>
+                {card.featured && <span className="rounded-full bg-white/20 px-2.5 py-0.5 text-xs font-medium">Recommended</span>}
+              </div>
+              <p className={cn("mt-1 text-sm", card.featured ? "text-white/85" : "text-muted-foreground")}>{PLANS[card.plan].tagline}</p>
+              <p className="mt-5 flex items-baseline gap-1.5">
+                <span className="text-4xl font-semibold tracking-tight">{card.price}</span>
+                <span className={cn("text-sm", card.featured ? "text-white/80" : "text-muted-foreground")}>{card.period}</span>
+              </p>
             </div>
-            <p className="mt-1 text-sm text-white/85">
-              For people shipping apps every month.
-            </p>
-            <p className="mt-5 flex items-baseline gap-1.5">
-              <span className="text-5xl font-semibold tracking-tight">{PRO_PRICE_LABEL}</span>
-              <span className="text-sm text-white/80">per month</span>
-            </p>
-          </div>
-          <Link
-            href="/pricing"
-            className="relative inline-flex h-11 items-center justify-center rounded-full bg-white px-5 text-sm font-semibold text-brand-dark transition-transform hover:scale-[1.02]"
-          >
-            Upgrade to Pro
-          </Link>
-          <ul className="relative space-y-3">
-            {proFeatures.map((item) => (
-              <li key={item} className="flex gap-2.5 text-sm text-white/95">
-                <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-white/20">
-                  <CheckIcon className="size-3" />
-                </span>
-                {item}
-              </li>
-            ))}
-          </ul>
-        </article>
+            {card.plan === "free" ? (
+              <a
+                href="#composer"
+                className="relative inline-flex h-11 items-center justify-center rounded-full border border-border bg-background px-5 text-sm font-semibold transition-colors hover:bg-muted"
+              >
+                Get started free
+              </a>
+            ) : (
+              <Link
+                href="/pricing"
+                className={cn(
+                  "relative inline-flex h-11 items-center justify-center rounded-full px-5 text-sm font-semibold transition-transform hover:scale-[1.02]",
+                  card.featured ? "bg-white text-brand-dark" : "bg-brand text-white"
+                )}
+              >
+                See {PLANS[card.plan].name}
+              </Link>
+            )}
+            <ul className="relative space-y-3">
+              {card.features.map((item) => (
+                <li key={item} className={cn("flex gap-2.5 text-sm", card.featured ? "text-white/95" : undefined)}>
+                  <span
+                    className={cn(
+                      "mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full",
+                      card.featured ? "bg-white/20" : "bg-brand/10 text-brand-dark"
+                    )}
+                  >
+                    <CheckIcon className="size-3" />
+                  </span>
+                  {item}
+                </li>
+              ))}
+            </ul>
+          </article>
+        ))}
       </div>
 
       <p className="mt-6 text-center text-sm text-muted-foreground">
-        Full details, credits, and checkout live on{" "}
+        Pro ({planPriceLabel("pro")}/mo) unlocks app-store exports. Full details on{" "}
         <Link href="/pricing" className="font-medium text-brand-dark underline-offset-4 hover:underline">
           the pricing page
         </Link>

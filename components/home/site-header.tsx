@@ -15,7 +15,7 @@ import {
 } from "lucide-react"
 
 import { useAuth, type SessionUser } from "@/lib/auth-client"
-import { PLANS, type PlanId } from "@/lib/plans"
+import { PLANS, isPaidPlan, type PlanId } from "@/lib/plans"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import {
@@ -186,7 +186,7 @@ function UserMenu({ user }: { user: SessionUser }) {
         <DropdownMenuSeparator />
         <DropdownMenuItem className="py-2" render={<Link href="/pricing" />}>
           <SparklesIcon />
-          {plan === "pro" ? "Manage Pro plan" : "Upgrade to Pro"}
+          {isPaidPlan(plan) ? `Manage ${PLANS[plan].name} plan` : "Upgrade plan"}
         </DropdownMenuItem>
         <DropdownMenuItem className="py-2" render={<Link href="/billing" />}>
           <GaugeIcon />

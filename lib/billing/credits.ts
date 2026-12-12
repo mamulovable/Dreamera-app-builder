@@ -11,10 +11,14 @@ import {
   FREE_DAILY_MONTHLY_CAP,
   PLAN_TURN_CREDITS,
   PLANS,
-  PRO_MONTHLY_CREDITS,
   SCREEN_CREDITS,
   buildCost,
+  isPaidPlan,
+  suggestedUpgradePlan,
+  utcWeekKey,
+  weeklyCreditsFor,
   type CreditReason,
+  type PaidPlanId,
   type PlanId,
   type UpgradeReason,
 } from "@/lib/plans"
@@ -42,7 +46,11 @@ function notEnoughCredits(needed: number) {
 }
 
 function projectLimitReached(maxProjects: number) {
-  return new PlanLimitError("projects", `The Free plan includes ${maxProjects} projects. Upgrade to Pro for unlimited projects, or delete one to make room.`)
+  const next = PLANS[suggestedUpgradePlan("free")].name
+  return new PlanLimitError(
+    "projects",
+    `The Free plan includes ${maxProjects} projects. Upgrade to ${next} for more projects, or delete one to make room.`
+  )
 }
 
 export function screenLimitMessage(plan: PlanId) {
@@ -158,7 +166,10 @@ export async function chargeForBuild(project: Pick<Project, "id" | "userId">, pl
   // Someone who has downgraded keeps a bigger app they've built, but can't build more of it.
   const hasUnbuilt = plan.screens.some((screen) => !rows.some((row) => row.slug === screen.id && row.code))
   if (hasUnbuilt && plan.screens.length > PLANS[userPlan].maxScreens) {
-    throw new PlanLimitError("screens", `${screenLimitMessage(userPlan)} Upgrade to Pro to build this one, or remove some screens.`)
+    throw new PlanLimitError(
+      "screens",
+      `${screenLimitMessage(userPlan)} Upgrade to ${PLANS[suggestedUpgradePlan(userPlan)].name} to build this one, or remove some screens.`
+    )
   }
 
   const id = randomUUID()
@@ -357,26 +368,71 @@ export async function claimProjectSlot(tx: Transaction, userId: number) {
   if (owned >= maxProjects) throw projectLimitReached(maxProjects)
 }
 
-/** Replaces what's left of the last period's credits with a new month's. Once per `reference`, the paid invoice. */
-export async function grantMonthlyCredits(userId: number, reference: string) {
-  await db.transaction(async (tx) => {
+/**
+ * Replaces the period credit pool with `amount`. Used for weekly paid refills
+ * and the first grant after checkout. Once per `reference`.
+ */
+export async function grantPeriodCredits(userId: number, amount: number, reference: string, reason: CreditReason = "weekly") {
+  if (amount < 0) return false
+  return db.transaction(async (tx) => {
     const [user] = await tx.select().from(users).where(eq(users.id, userId)).for("update")
     const saved = await tx
       .insert(creditTransactions)
       .values({
         userId,
-        amount: PRO_MONTHLY_CREDITS - user.monthlyCredits,
-        balanceAfter: user.credits + PRO_MONTHLY_CREDITS,
-        reason: "renewal",
+        amount: amount - user.monthlyCredits,
+        balanceAfter: user.credits + amount,
+        reason,
         reference,
       })
       .onConflictDoNothing()
       .returning({ id: creditTransactions.id })
-    if (saved.length > 0) await tx.update(users).set({ monthlyCredits: PRO_MONTHLY_CREDITS }).where(eq(users.id, userId))
+    if (saved.length === 0) return false
+    await tx.update(users).set({ monthlyCredits: amount }).where(eq(users.id, userId))
+    return true
   })
 }
 
-/** Puts someone on Free. This month's credits go with Pro, and what never expires stays. */
+/** Grants this week's credits for a paid plan. Idempotent per UTC week. */
+export async function ensureWeeklyCredits(userId: number, plan: PlanId) {
+  if (!isPaidPlan(plan)) return 0
+  const amount = weeklyCreditsFor(plan)
+  if (amount <= 0) return 0
+  const week = utcWeekKey()
+  const granted = await grantPeriodCredits(userId, amount, `weekly:${userId}:${week}`, "weekly")
+  return granted ? amount : 0
+}
+
+/** First refill after a paid checkout or invoice (fills this UTC week). */
+export async function grantPlanCredits(userId: number, plan: PaidPlanId, reference: string) {
+  const amount = weeklyCreditsFor(plan)
+  const week = utcWeekKey()
+  // Prefer the stable week key so session refill and invoice agree.
+  const granted = await grantPeriodCredits(userId, amount, `weekly:${userId}:${week}`, "weekly")
+  if (!granted) return
+  const [user] = await db.select().from(users).where(eq(users.id, userId))
+  if (!user) return
+  // Record the invoice/checkout so retries of the same payment are no-ops.
+  await db
+    .insert(creditTransactions)
+    .values({
+      userId,
+      amount: 0,
+      balanceAfter: user.credits + user.monthlyCredits,
+      reason: "renewal",
+      reference,
+    })
+    .onConflictDoNothing()
+}
+
+/** @deprecated Prefer grantPlanCredits — kept for older Bachs call sites during the switch. */
+export async function grantMonthlyCredits(userId: number, reference: string) {
+  const [user] = await db.select({ plan: users.plan }).from(users).where(eq(users.id, userId))
+  if (!user || !isPaidPlan(user.plan)) return
+  await grantPlanCredits(userId, user.plan, reference)
+}
+
+/** Puts someone on Free. Period credits go with the paid plan; permanent credits stay. */
 export async function endProPlan(userId: number, reference: string) {
   await db.transaction(async (tx) => {
     const [user] = await tx.select().from(users).where(eq(users.id, userId)).for("update")

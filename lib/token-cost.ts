@@ -1,7 +1,6 @@
-import { CREDIT_COST_MARKUP, creditsFromProviderUsd } from "@/lib/plans"
+import { CREDIT_COST_MARKUP, NGN_PER_USD, creditsFromProviderUsd } from "@/lib/plans"
 
-/** Fixed admin conversion from USD app cost into Nigerian naira. */
-export const NGN_PER_USD = 1500
+export { NGN_PER_USD }
 
 export type ModelTokenPrice = { input: number; output: number }
 

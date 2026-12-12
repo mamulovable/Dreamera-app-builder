@@ -200,7 +200,7 @@ export default async function AdminOverviewPage() {
             href="/admin/projects"
           />
           <StatCard label="Public apps" value={overview.publicApps} href="/admin/public" />
-          <StatCard label="Pro subscribers" value={overview.proSubscribers} href="/admin/users" tone="ok" />
+          <StatCard label="Paid subscribers" value={overview.proSubscribers} href="/admin/users" tone="ok" />
         </StatGrid>
       </section>
 
