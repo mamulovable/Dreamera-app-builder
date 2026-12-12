@@ -20,7 +20,14 @@ import {
 
 import type { WebPublishState } from "@/hooks/use-web-publish"
 import { useAuth } from "@/lib/auth-client"
-import { isUpgradeReason, PLANS } from "@/lib/plans"
+import {
+  canPublishFormat,
+  hasNativePublish,
+  isUpgradeReason,
+  planForNativeFormat,
+  PLANS,
+  type PlanId,
+} from "@/lib/plans"
 import { isHtmlWebsite, isWebsitePlatform, type ProjectPlatform } from "@/lib/projects"
 import {
   FORMAT_PLATFORM,
@@ -88,7 +95,8 @@ export function PublishDialog({
   const [retryingId, setRetryingId] = React.useState<string | null>(null)
   const { user } = useAuth()
   const openUpgrade = useUpgradeDialog()
-  const nativePublish = user ? PLANS[user.plan].nativePublish : false
+  const plan: PlanId = user?.plan ?? "free"
+  const nativePublish = hasNativePublish(plan)
 
   const load = React.useCallback(async () => {
     setLoadError(null)
@@ -234,6 +242,7 @@ export function PublishDialog({
                   key={status.lastVersion ?? ""}
                   projectId={projectId}
                   platform={platform}
+                  plan={plan}
                   account={status.expo.account}
                   initialVersion={status.lastVersion ?? "1.0.0"}
                   initialIconUrl={status.iconUrl}
@@ -241,6 +250,7 @@ export function PublishDialog({
                   running={running}
                   error={error}
                   onExport={(format, version) => void start(format, version)}
+                  onUpgradeFormat={() => openUpgrade("native-publish")}
                   onDisconnected={() => void load()}
                 />
               )}
@@ -295,15 +305,16 @@ function AppStoresLocked({ onUpgrade }: { onUpgrade: () => void }) {
           <SmartphoneIcon className="size-4" />
         </span>
         <div className="min-w-0">
-          <p className="text-sm font-medium">Export for iOS and Android with Pro</p>
+          <p className="text-sm font-medium">Export Android apps on Starter</p>
           <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
-            Build .aab, .apk, and .ipa files for Google Play and the App Store. On lower plans, you can publish from the Web tab.
+            Starter unlocks Android .apk. Builder adds Google Play (.aab). Pro adds iOS .ipa. You can still publish from the Web
+            tab on Free.
           </p>
         </div>
       </div>
       <Button className="h-10 w-full rounded-full bg-brand text-white shadow-md shadow-brand/30 hover:opacity-95" onClick={onUpgrade}>
         <SparklesIcon />
-        Upgrade to Pro
+        Upgrade to Starter
       </Button>
     </div>
   )
@@ -480,6 +491,7 @@ function WebPublishSteps({ status }: { status: ActiveWebPublishStatus }) {
 function ExportForm({
   projectId,
   platform,
+  plan,
   account,
   initialVersion,
   initialIconUrl,
@@ -487,10 +499,12 @@ function ExportForm({
   running,
   error,
   onExport,
+  onUpgradeFormat,
   onDisconnected,
 }: {
   projectId: string
   platform: ProjectPlatform
+  plan: PlanId
   account: string
   initialVersion: string
   initialIconUrl: string | null
@@ -498,15 +512,19 @@ function ExportForm({
   running: boolean
   error: string | null
   onExport: (format: AppBuildFormat, version: string) => void
+  onUpgradeFormat: () => void
   onDisconnected: () => void
 }) {
   const choices = FORMATS.filter(({ id }) => platform === "ios-android" || FORMAT_PLATFORM[id] === platform)
-  const [format, setFormat] = React.useState<AppBuildFormat>(choices[0].id)
+  const firstAllowed = choices.find(({ id }) => canPublishFormat(plan, id))?.id ?? choices[0].id
+  const [format, setFormat] = React.useState<AppBuildFormat>(firstAllowed)
   const [version, setVersion] = React.useState(initialVersion)
   const [iconUrl, setIconUrl] = React.useState<string | null>(initialIconUrl)
   const [iconBusy, setIconBusy] = React.useState(false)
   const [iconError, setIconError] = React.useState<string | null>(null)
   const versionValid = VERSION_PATTERN.test(version.trim())
+  const formatAllowed = canPublishFormat(plan, format)
+  const neededPlan = planForNativeFormat(format)
 
   async function uploadIcon(file: File | undefined) {
     if (!file) return
@@ -588,22 +606,33 @@ function ExportForm({
 
       <fieldset className="space-y-1.5">
         <legend className="mb-1.5 text-sm font-medium">File type</legend>
-        {choices.map(({ id, title, detail }) => (
-          <label
-            key={id}
-            className={cn(
-              "flex cursor-pointer items-center gap-3 rounded-2xl border px-3 py-2.5 transition-colors",
-              format === id ? "border-brand bg-brand/5" : "border-border/60 hover:bg-muted/50"
-            )}
-          >
-            <input type="radio" name="publish-format" value={id} checked={format === id} onChange={() => setFormat(id)} className="accent-brand" />
-            {FORMAT_PLATFORM[id] === "ios" ? <AppleIcon className="size-4 shrink-0 text-muted-foreground" /> : <SmartphoneIcon className="size-4 shrink-0 text-muted-foreground" />}
-            <span className="min-w-0">
-              <span className="block text-sm font-medium">{title}</span>
-              <span className="block text-xs text-muted-foreground">{detail}</span>
-            </span>
-          </label>
-        ))}
+        {choices.map(({ id, title, detail }) => {
+          const allowed = canPublishFormat(plan, id)
+          const unlockPlan = planForNativeFormat(id)
+          return (
+            <label
+              key={id}
+              className={cn(
+                "flex cursor-pointer items-center gap-3 rounded-2xl border px-3 py-2.5 transition-colors",
+                format === id ? "border-brand bg-brand/5" : "border-border/60 hover:bg-muted/50",
+                !allowed && "opacity-90"
+              )}
+            >
+              <input type="radio" name="publish-format" value={id} checked={format === id} onChange={() => setFormat(id)} className="accent-brand" />
+              {FORMAT_PLATFORM[id] === "ios" ? (
+                <AppleIcon className="size-4 shrink-0 text-muted-foreground" />
+              ) : (
+                <SmartphoneIcon className="size-4 shrink-0 text-muted-foreground" />
+              )}
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-medium">{title}</span>
+                <span className="block text-xs text-muted-foreground">
+                  {allowed ? detail : `${detail} Unlock on ${PLANS[unlockPlan].name}.`}
+                </span>
+              </span>
+            </label>
+          )
+        })}
       </fieldset>
 
       <div className="space-y-1.5">
@@ -629,10 +658,21 @@ function ExportForm({
 
       {error && <ErrorDetails summary="Couldn't start the build">{error}</ErrorDetails>}
 
-      <Button type="submit" className="h-10 w-full rounded-full" disabled={busy || running || !versionValid}>
-        {busy ? <Loader2Icon className="animate-spin" /> : <RocketIcon />}
-        {busy ? "Starting build…" : running ? "A build is running" : "Export"}
-      </Button>
+      {formatAllowed ? (
+        <Button type="submit" className="h-10 w-full rounded-full" disabled={busy || running || !versionValid}>
+          {busy ? <Loader2Icon className="animate-spin" /> : <RocketIcon />}
+          {busy ? "Starting build…" : running ? "A build is running" : "Export"}
+        </Button>
+      ) : (
+        <Button
+          type="button"
+          className="h-10 w-full rounded-full bg-brand text-white shadow-md shadow-brand/30 hover:opacity-95"
+          onClick={onUpgradeFormat}
+        >
+          <SparklesIcon />
+          Upgrade to {PLANS[neededPlan].name} for this export
+        </Button>
+      )}
     </form>
   )
 }

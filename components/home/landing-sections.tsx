@@ -14,6 +14,7 @@ import {
   FREE_DAILY_MONTHLY_CAP,
   FREE_SIGNUP_CREDITS,
   PLANS,
+  nativePublishFeature,
   planPriceLabel,
   starterPackPriceLabel,
   weeklyCreditsFor,
@@ -111,7 +112,7 @@ const FEATURES = [
     id: "future",
     title: "Build Your Future",
     description: "Take your ideas beyond imagination and towards reality.",
-    use: "Publish a website on every plan. Pro also exports for the app stores.",
+    use: "Publish a website on every plan. Starter exports Android .apk; Builder adds Play Store; Pro adds iOS.",
     Mockup: FutureMockup,
   },
 ] as const
@@ -333,7 +334,7 @@ function LandingPricing() {
         `${weeklyCreditsFor("starter")} credits every week`,
         "Pay once — no auto-renew",
         `${PLANS.starter.maxProjects} projects`,
-        `Up to ${PLANS.starter.maxScreens} screens per project`,
+        nativePublishFeature("starter") || "Publish as a website",
       ],
     },
     {
@@ -344,7 +345,7 @@ function LandingPricing() {
         `${weeklyCreditsFor("builder")} credits every week`,
         "Unlimited projects",
         `Up to ${PLANS.builder.maxScreens} screens per project`,
-        "Publish as a website",
+        nativePublishFeature("builder") || "Publish as a website",
       ],
     },
   ]
@@ -424,8 +425,8 @@ function LandingPricing() {
       </div>
 
       <p className="mt-6 text-center text-sm text-muted-foreground">
-        Pro ({planPriceLabel("pro")}/mo) unlocks app-store exports. Free apps are capped at {PLANS.free.maxScreens}{" "}
-        screens. Full details on{" "}
+        Pro ({planPriceLabel("pro")}/mo) adds iOS exports. Starter and Builder cover Android. Free apps are capped at{" "}
+        {PLANS.free.maxScreens} screens. Full details on{" "}
         <Link href="/pricing" className="font-medium text-brand-dark underline-offset-4 hover:underline">
           the pricing page
         </Link>

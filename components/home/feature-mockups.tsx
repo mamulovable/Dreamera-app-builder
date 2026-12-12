@@ -209,8 +209,8 @@ export function FutureMockup({ imageSrc, imageAlt, className }: MockupProps) {
               <SmartphoneIcon className="size-4" />
             </span>
             <div>
-              <p className="text-sm font-semibold tracking-tight">Export for iOS & Android</p>
-              <p className="text-xs text-white/75">Included with Pro</p>
+              <p className="text-sm font-semibold tracking-tight">Android & iOS exports</p>
+              <p className="text-xs text-white/75">APK on Starter · Play on Builder · iOS on Pro</p>
             </div>
           </div>
         </div>

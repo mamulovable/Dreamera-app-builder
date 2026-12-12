@@ -1,6 +1,7 @@
 // Plan rules shared by the pricing page and upgrade prompts (client) and the limits they enforce (server).
 
 import type { AppPlan } from "@/lib/agent-protocol"
+import { APP_BUILD_FORMATS, type AppBuildFormat } from "@/lib/publish-protocol"
 
 export const PLAN_IDS = ["free", "starter", "builder", "pro"] as const
 export type PlanId = (typeof PLAN_IDS)[number]
@@ -129,36 +130,75 @@ export const AI_DAILY_CREDIT_CAP = 200
 
 export const PLANS: Record<
   PlanId,
-  { name: string; maxProjects: number | null; maxScreens: number; nativePublish: boolean; tagline: string }
+  {
+    name: string
+    maxProjects: number | null
+    maxScreens: number
+    /** Native store/file exports this plan may start. Website publish is separate. */
+    nativeFormats: readonly AppBuildFormat[]
+    tagline: string
+  }
 > = {
   free: {
     name: "Free",
     maxProjects: 2,
     maxScreens: 3,
-    nativePublish: false,
+    nativeFormats: [],
     tagline: "Try Dreamera on real ideas.",
   },
   starter: {
     name: "Starter",
     maxProjects: 3,
     maxScreens: 5,
-    nativePublish: false,
+    nativeFormats: ["apk"],
     tagline: "For trying Dreamera on real work.",
   },
   builder: {
     name: "Builder",
     maxProjects: null,
     maxScreens: 8,
-    nativePublish: false,
+    nativeFormats: ["apk", "aab"],
     tagline: "For building most days.",
   },
   pro: {
     name: "Pro",
     maxProjects: null,
     maxScreens: 10,
-    nativePublish: true,
+    nativeFormats: ["apk", "aab", "ipa"],
     tagline: "For shipping every day.",
   },
+}
+
+/** True when the plan can start at least one native (APK / AAB / IPA) build. */
+export function hasNativePublish(plan: PlanId) {
+  return PLANS[plan].nativeFormats.length > 0
+}
+
+/** @deprecated Prefer hasNativePublish — kept for older imports. */
+export function nativePublishEnabled(plan: PlanId) {
+  return hasNativePublish(plan)
+}
+
+export function canPublishFormat(plan: PlanId, format: AppBuildFormat) {
+  return PLANS[plan].nativeFormats.includes(format)
+}
+
+/** Short feature line for pricing cards, or false when the plan has no native export. */
+export function nativePublishFeature(plan: PlanId): string | false {
+  const formats = PLANS[plan].nativeFormats
+  if (formats.length === 0) return false
+  if (formats.length === 1 && formats[0] === "apk") return "Export Android .apk"
+  if (formats.includes("ipa")) return "Export Android + iOS (Play & App Store)"
+  if (formats.includes("aab")) return "Export Android .apk and .aab (Google Play)"
+  return "Export native app builds"
+}
+
+/** Cheapest plan that includes this file type. */
+export function planForNativeFormat(format: AppBuildFormat): PaidPlanId {
+  for (const plan of PAID_PLAN_IDS) {
+    if (canPublishFormat(plan, format)) return plan
+  }
+  return "pro"
 }
 
 /** A limit the person ran into, which an upgrade prompt explains. API errors carry it as `code`. */
@@ -169,9 +209,13 @@ export function isUpgradeReason(value: unknown): value is UpgradeReason {
   return UPGRADE_REASONS.includes(value as UpgradeReason)
 }
 
-/** Cheapest paid plan that unlocks native publish — used in upgrade copy. */
+/** Cheapest paid plan that unlocks any native publish — used when format is unknown. */
 export function planForNativePublish(): PaidPlanId {
-  return "pro"
+  return "starter"
+}
+
+export function assertAppBuildFormat(value: unknown): value is AppBuildFormat {
+  return typeof value === "string" && (APP_BUILD_FORMATS as readonly string[]).includes(value)
 }
 
 /** Next paid plan above `plan`, or pro when already on top. */
