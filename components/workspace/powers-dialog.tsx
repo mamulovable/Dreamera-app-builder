@@ -38,6 +38,17 @@ const CATEGORY_ICON = {
   payments: CreditCardIcon,
 } as const
 
+const SUPABASE_REGIONS = [
+  { value: "eu-central-1", label: "Frankfurt (eu-central-1)" },
+  { value: "eu-west-1", label: "Ireland (eu-west-1)" },
+  { value: "eu-west-2", label: "London (eu-west-2)" },
+  { value: "eu-north-1", label: "Stockholm (eu-north-1)" },
+  { value: "us-east-1", label: "N. Virginia (us-east-1)" },
+  { value: "us-west-1", label: "N. California (us-west-1)" },
+  { value: "ap-southeast-1", label: "Singapore (ap-southeast-1)" },
+  { value: "ap-northeast-1", label: "Tokyo (ap-northeast-1)" },
+] as const
+
 export function PowersDialog({
   projectId,
   open,
@@ -89,8 +100,8 @@ export function PowersDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="gap-5 rounded-3xl p-6 sm:max-w-lg">
-        <DialogHeader className="flex-row items-center gap-3">
+      <DialogContent className="flex max-h-[min(90dvh,44rem)] flex-col gap-5 overflow-hidden rounded-3xl p-6 sm:max-w-lg">
+        <DialogHeader className="shrink-0 flex-row items-center gap-3">
           <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-linear-to-br from-brand/15 to-brand-accent/15 text-brand">
             <PlugZapIcon className="size-5" />
           </span>
@@ -102,70 +113,72 @@ export function PowersDialog({
           </div>
         </DialogHeader>
 
-        {notice && (
-          <p className="rounded-2xl bg-brand/10 px-3 py-2 text-xs text-brand-dark" role="status">
-            {notice}
-          </p>
-        )}
-        {error && (
-          <p className="rounded-2xl bg-destructive/10 px-3 py-2 text-xs text-destructive" role="alert">
-            {error}
-          </p>
-        )}
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain [-webkit-overflow-scrolling:touch]">
+          {notice && (
+            <p className="rounded-2xl bg-brand/10 px-3 py-2 text-xs text-brand-dark" role="status">
+              {notice}
+            </p>
+          )}
+          {error && (
+            <p className="rounded-2xl bg-destructive/10 px-3 py-2 text-xs text-destructive" role="alert">
+              {error}
+            </p>
+          )}
 
-        {loading && powers.length === 0 ? (
-          <div className="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground">
-            <Loader2Icon className="size-4 animate-spin" />
-            Loading Powers…
-          </div>
-        ) : selected && active ? (
-          <PowerDetail
-            projectId={projectId}
-            power={active}
-            secretRequest={secretRequest}
-            onBack={() => {
-              setSelected(null)
-              setNotice(null)
-              setError(null)
-            }}
-            onChanged={async () => {
-              await load()
-            }}
-            onError={setError}
-            onNotice={setNotice}
-          />
-        ) : (
-          <ul className="grid gap-2">
-            {powers.map((power) => {
-              const Icon = CATEGORY_ICON[power.category]
-              const connected = isPowerConnected(power)
-              return (
-                <li key={power.id}>
-                  <button
-                    type="button"
-                    className="flex w-full items-center gap-3 rounded-2xl border border-border/60 px-3 py-3 text-left transition-colors hover:bg-muted/40"
-                    onClick={() => {
-                      setSelected(power.id)
-                      setError(null)
-                      setNotice(null)
-                    }}
-                  >
-                    <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted/60 text-muted-foreground">
-                      <Icon className="size-4" />
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-sm font-medium">{power.name}</span>
-                      <span className="block truncate text-xs text-muted-foreground">
-                        {connected ? power.summary || "Connected" : power.description}
+          {loading && powers.length === 0 ? (
+            <div className="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground">
+              <Loader2Icon className="size-4 animate-spin" />
+              Loading Powers…
+            </div>
+          ) : selected && active ? (
+            <PowerDetail
+              projectId={projectId}
+              power={active}
+              secretRequest={secretRequest}
+              onBack={() => {
+                setSelected(null)
+                setNotice(null)
+                setError(null)
+              }}
+              onChanged={async () => {
+                await load()
+              }}
+              onError={setError}
+              onNotice={setNotice}
+            />
+          ) : (
+            <ul className="grid gap-2">
+              {powers.map((power) => {
+                const Icon = CATEGORY_ICON[power.category]
+                const connected = isPowerConnected(power)
+                return (
+                  <li key={power.id}>
+                    <button
+                      type="button"
+                      className="flex w-full items-center gap-3 rounded-2xl border border-border/60 px-3 py-3 text-left transition-colors hover:bg-muted/40"
+                      onClick={() => {
+                        setSelected(power.id)
+                        setError(null)
+                        setNotice(null)
+                      }}
+                    >
+                      <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted/60 text-muted-foreground">
+                        <Icon className="size-4" />
                       </span>
-                    </span>
-                    <StatusChip power={power} />
-                  </button>
-                </li>
-              )
-            })}
-          </ul>
-        )}
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-sm font-medium">{power.name}</span>
+                        <span className="block truncate text-xs text-muted-foreground">
+                          {connected ? power.summary || "Connected" : power.description}
+                        </span>
+                      </span>
+                      <StatusChip power={power} />
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </div>
       </DialogContent>
     </Dialog>
   )
@@ -345,8 +358,14 @@ function SupabaseConnect({
   onNotice: (message: string | null) => void
 }) {
   const [projects, setProjects] = React.useState<{ id: string; name: string; ref: string; region: string | null }[]>([])
+  const [organizations, setOrganizations] = React.useState<{ id: string; slug: string; name: string }[]>([])
   const [loadingProjects, setLoadingProjects] = React.useState(false)
   const [binding, setBinding] = React.useState(false)
+  const [creating, setCreating] = React.useState(false)
+  const [showCreate, setShowCreate] = React.useState(false)
+  const [newName, setNewName] = React.useState("")
+  const [orgSlug, setOrgSlug] = React.useState("")
+  const [region, setRegion] = React.useState("eu-central-1")
   const [secrets, setSecrets] = React.useState<{ name: string; updatedAt?: string | null }[]>([])
   const [loadingSecrets, setLoadingSecrets] = React.useState(false)
   const [secretName, setSecretName] = React.useState("")
@@ -369,6 +388,26 @@ function SupabaseConnect({
     setSecrets(Array.isArray(body?.secrets) ? body.secrets : [])
   }, [power.state, projectId, onError])
 
+  const loadRemoteProjects = React.useCallback(async () => {
+    setLoadingProjects(true)
+    const response = await fetch(`/api/projects/${projectId}/powers/supabase/connect`, {
+      method: "PUT",
+      cache: "no-store",
+    }).catch(() => null)
+    const body = await response?.json().catch(() => null)
+    setLoadingProjects(false)
+    if (!response?.ok) {
+      onError(body?.error ?? "Couldn't list Supabase projects.")
+      return
+    }
+    setProjects(Array.isArray(body?.projects) ? body.projects : [])
+    const orgs = Array.isArray(body?.organizations) ? body.organizations : []
+    setOrganizations(orgs)
+    if (orgs.length > 0) {
+      setOrgSlug((current) => current || orgs[0].slug)
+    }
+  }, [projectId, onError])
+
   React.useEffect(() => {
     if (power.state !== "connected") return
     void loadSecrets()
@@ -384,28 +423,8 @@ function SupabaseConnect({
   React.useEffect(() => {
     if (!needsProject && power.state !== "connected") return
     if (power.state !== "needs_project") return
-    let cancelled = false
-    setLoadingProjects(true)
-    fetch(`/api/projects/${projectId}/powers/supabase/connect`, { method: "PUT", cache: "no-store" })
-      .then(async (response) => {
-        const body = await response.json().catch(() => null)
-        if (cancelled) return
-        setLoadingProjects(false)
-        if (!response.ok) {
-          onError(body?.error ?? "Couldn't list Supabase projects.")
-          return
-        }
-        setProjects(Array.isArray(body?.projects) ? body.projects : [])
-      })
-      .catch(() => {
-        if (cancelled) return
-        setLoadingProjects(false)
-        onError("Couldn't list Supabase projects.")
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [needsProject, power.state, projectId, onError])
+    void loadRemoteProjects()
+  }, [needsProject, power.state, loadRemoteProjects])
 
   async function bind(projectRef: string) {
     setBinding(true)
@@ -422,6 +441,35 @@ function SupabaseConnect({
       return
     }
     onNotice("Supabase Power is connected.")
+    await onChanged()
+  }
+
+  async function createProject(event: React.FormEvent) {
+    event.preventDefault()
+    setCreating(true)
+    onError(null)
+    onNotice("Creating your Supabase project… this can take a short while.")
+    const response = await fetch(`/api/projects/${projectId}/powers/supabase/connect`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        action: "create",
+        name: newName,
+        organizationSlug: orgSlug,
+        region,
+      }),
+    }).catch(() => null)
+    const body = await response?.json().catch(() => null)
+    setCreating(false)
+    if (!response?.ok) {
+      onError(body?.error ?? "Couldn't create that Supabase project.")
+      onNotice(null)
+      await loadRemoteProjects()
+      return
+    }
+    setShowCreate(false)
+    setNewName("")
+    onNotice("Supabase project created and connected.")
     await onChanged()
   }
 
@@ -544,21 +592,108 @@ function SupabaseConnect({
   if (power.state === "needs_project") {
     return (
       <div className="space-y-3">
-        <p className="text-xs text-muted-foreground">Choose which Supabase project this app should use.</p>
+        <div className="flex items-start justify-between gap-3">
+          <p className="text-xs text-muted-foreground">Choose which Supabase project this app should use.</p>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="shrink-0 rounded-full"
+            disabled={creating || binding || loadingProjects}
+            onClick={() => setShowCreate((open) => !open)}
+          >
+            {showCreate ? "Cancel" : "New project"}
+          </Button>
+        </div>
+
+        {showCreate ? (
+          <form className="space-y-3 rounded-2xl border border-border/60 p-3" onSubmit={(event) => void createProject(event)}>
+            <div className="space-y-1.5">
+              <Label htmlFor="supabase-new-name">Project name</Label>
+              <Input
+                id="supabase-new-name"
+                value={newName}
+                onChange={(event) => setNewName(event.target.value)}
+                placeholder="My Dreamera app"
+                required
+                disabled={creating}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="supabase-org">Organization</Label>
+              {organizations.length === 0 ? (
+                <p className="text-xs text-muted-foreground">
+                  No organizations found on this Supabase account. Create one in Supabase, then refresh.
+                </p>
+              ) : (
+                <select
+                  id="supabase-org"
+                  className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                  value={orgSlug}
+                  onChange={(event) => setOrgSlug(event.target.value)}
+                  disabled={creating}
+                  required
+                >
+                  {organizations.map((org) => (
+                    <option key={org.slug} value={org.slug}>
+                      {org.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="supabase-region">Region</Label>
+              <select
+                id="supabase-region"
+                className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                value={region}
+                onChange={(event) => setRegion(event.target.value)}
+                disabled={creating}
+              >
+                {SUPABASE_REGIONS.map((item) => (
+                  <option key={item.value} value={item.value}>
+                    {item.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <Button
+              type="submit"
+              className="w-full rounded-full"
+              disabled={creating || !newName.trim() || !orgSlug}
+            >
+              {creating ? (
+                <>
+                  <Loader2Icon className="size-4 animate-spin" />
+                  Creating…
+                </>
+              ) : (
+                "Create & connect"
+              )}
+            </Button>
+            <p className="text-[11px] text-muted-foreground">
+              Creates a free Supabase project on your account, then connects it to this app.
+            </p>
+          </form>
+        ) : null}
+
         {loadingProjects ? (
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
             <Loader2Icon className="size-4 animate-spin" />
             Loading projects…
           </div>
         ) : projects.length === 0 ? (
-          <p className="text-xs text-muted-foreground">No projects found. Create one in Supabase, then refresh.</p>
+          <p className="text-xs text-muted-foreground">
+            No projects yet. Create one above, or refresh after making one in Supabase.
+          </p>
         ) : (
-          <ul className="grid gap-2">
+          <ul className="grid max-h-[min(48dvh,22rem)] gap-2 overflow-y-auto overscroll-contain pr-1 [-webkit-overflow-scrolling:touch]">
             {projects.map((item) => (
               <li key={item.ref}>
                 <button
                   type="button"
-                  disabled={binding}
+                  disabled={binding || creating}
                   className="flex w-full items-center justify-between gap-3 rounded-2xl border border-border/60 px-3 py-2.5 text-left hover:bg-muted/40 disabled:opacity-60"
                   onClick={() => void bind(item.ref)}
                 >
