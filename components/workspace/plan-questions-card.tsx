@@ -408,7 +408,7 @@ export function ChangePlanCard({
             Confirm & build changes
           </Button>
           <p className="text-center text-[11px] text-muted-foreground">
-            {`Uses ${EDIT_CREDITS}+ credits when built. Want adjustments? Tell me below.`}
+            {`From ${EDIT_CREDITS}+ credits when built (settles to actual work). Want adjustments? Tell me below.`}
           </p>
         </div>
       )}

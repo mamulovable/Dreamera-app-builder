@@ -4,7 +4,7 @@ import { db, messages, projects, screens, type Project, type Screen } from "@/db
 import { htmlPagePath, toProjectScreen, type AgentEvent, type AppPlan } from "@/lib/agent-protocol"
 import { mergePlan } from "@/lib/agent/changes"
 import { cssProblems, generateHtmlPage, generateSiteCss, generateSiteJs, htmlPageProblems, jsProblems } from "@/lib/agent/html-site"
-import { refundUnfinishedBuild } from "@/lib/billing/credits"
+import { settleBuildCredits } from "@/lib/billing/credits"
 import { fillGeneratedImages, hasGeneratedImages } from "@/lib/imagekit"
 
 /** The slice of a build log this step needs. Kept narrow so the build runner and this file don't import each other. */
@@ -66,16 +66,22 @@ export async function runHtmlBuildStep(log: HtmlBuildLog, project: Project): Pro
   log.emit({ type: "status", label: null })
   log.emit({ type: "project-status", status })
 
-  const refunded = status === "failed" ? await refundUnfinishedBuild(log.buildId) : 0
-  const refundNote = refunded > 0 ? ` I returned the ${refunded} credits for what didn't finish.` : ""
+  const settled = await settleBuildCredits(log.buildId)
+  const creditNote =
+    settled.used > 0
+      ? ` Used ${settled.used} credit${settled.used === 1 ? "" : "s"}${settled.refunded > 0 ? ` (returned ${settled.refunded} unused)` : ""}.`
+      : settled.refunded > 0
+        ? ` I returned the ${settled.refunded} credits for what didn't finish.`
+        : ""
+  log.emit({ type: "credits", used: settled.used, reserved: settled.reserved, refunded: settled.refunded })
   const content =
     failed.length === 0
       ? changes
-        ? `${plan.appName} is updated. Click through the site in the preview, and tell me if you'd like anything else changed.`
-        : `${plan.appName} is ready. I built ${built.length} HTML ${built.length === 1 ? "page" : "pages"}: ${listNames(built)}.\n\nClick through the site in the preview. Tell me what you'd like changed.`
+        ? `${plan.appName} is updated.${creditNote} Click through the site in the preview, and tell me if you'd like anything else changed.`
+        : `${plan.appName} is ready. I built ${built.length} HTML ${built.length === 1 ? "page" : "pages"}: ${listNames(built)}.${creditNote}\n\nClick through the site in the preview. Tell me what you'd like changed.`
       : built.length === 0
-        ? `I couldn't build the pages this time.${refundNote} Use Retry on a page in the canvas and I'll try that one again.`
-        : `I built ${built.length} of ${rows.length} pages. ${listNames(failed)} didn't come out right.${refundNote} Use Retry on a failed page and I'll rebuild it, keeping the finished pages.`
+        ? `I couldn't build the pages this time.${creditNote} Use Retry on a page in the canvas and I'll try that one again.`
+        : `I built ${built.length} of ${rows.length} pages. ${listNames(failed)} didn't come out right.${creditNote} Use Retry on a failed page and I'll rebuild it, keeping the finished pages.`
 
   const saved = await db.transaction(async (tx) => {
     if (failed.length === 0) await tx.update(messages).set({ handled: true }).where(eq(messages.projectId, project.id))

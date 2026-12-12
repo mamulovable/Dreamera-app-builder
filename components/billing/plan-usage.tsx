@@ -5,7 +5,14 @@ import { format } from "date-fns"
 import { ArrowRightIcon, CoinsIcon, FolderIcon, SparklesIcon } from "lucide-react"
 
 import type { SessionUser } from "@/lib/auth-client"
-import { EDIT_CREDITS, FREE_SIGNUP_CREDITS, PLANS, PRO_MONTHLY_CREDITS } from "@/lib/plans"
+import {
+  EDIT_CREDITS,
+  FREE_DAILY_CREDITS,
+  FREE_DAILY_MONTHLY_CAP,
+  FREE_SIGNUP_CREDITS,
+  PLANS,
+  PRO_MONTHLY_CREDITS,
+} from "@/lib/plans"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Progress } from "@/components/ui/progress"
@@ -15,7 +22,7 @@ export function PlanUsage({ user, projectCount }: { user: SessionUser; projectCo
   const isPro = user.plan === "pro"
   const { maxProjects } = PLANS[user.plan]
   // Credits refunded or kept from Free can put this above the allowance, which simply shows as full.
-  const allowance = isPro ? PRO_MONTHLY_CREDITS : FREE_SIGNUP_CREDITS
+  const allowance = isPro ? PRO_MONTHLY_CREDITS : FREE_SIGNUP_CREDITS + FREE_DAILY_MONTHLY_CAP
   const low = user.credits < EDIT_CREDITS
   const projectsFull = maxProjects !== null && projectCount >= maxProjects
   const periodEnd = user.currentPeriodEnd && format(new Date(user.currentPeriodEnd), "MMM d")
@@ -42,7 +49,7 @@ export function PlanUsage({ user, projectCount }: { user: SessionUser; projectCo
           {low
             ? "Not enough left for another change."
             : !isPro
-              ? "One-time credits that never expire."
+              ? `${FREE_DAILY_CREDITS} free credits drip each day (up to ${FREE_DAILY_MONTHLY_CAP}/mo). Permanent credits never expire.`
               : user.cancelAtPeriodEnd
                 ? `Monthly credits end with Pro on ${periodEnd}.`
                 : `Unused monthly credits expire on ${periodEnd}.`}

@@ -2,7 +2,7 @@ import { cookies } from "next/headers"
 import { eq } from "drizzle-orm"
 
 import { db, users, type User } from "@/db"
-import { endProPlan } from "@/lib/billing/credits"
+import { endProPlan, ensureDailyCredits } from "@/lib/billing/credits"
 import { getAuthSession, type AuthUser } from "@/lib/cloudhike-auth"
 import type { PlanId } from "@/lib/plans"
 
@@ -126,5 +126,8 @@ export async function getCurrentUser(): Promise<SessionUser | null> {
       cancelAtPeriodEnd: false,
     }
   }
+  // Free drip: once per UTC day into permanent credits (capped per month).
+  const granted = await ensureDailyCredits(user.id, user.plan).catch(() => 0)
+  if (granted > 0) user = { ...user, credits: user.credits + granted }
   return toSessionUser(user, session.user)
 }

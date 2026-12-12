@@ -12,7 +12,7 @@ import {
 } from "@/lib/agent-protocol"
 import { isBackendConnected, type BackendStatus } from "@/lib/backend-protocol"
 import { DEFAULT_SCREEN_COUNT } from "@/lib/agent/config"
-import { EDIT_CREDITS, PLANS, SCREEN_CREDITS, type PlanId } from "@/lib/plans"
+import { EDIT_CREDITS, PLAN_TURN_CREDITS, PLANS, SCREEN_CREDITS, type PlanId } from "@/lib/plans"
 import { ALLOWED_COMPONENT_MODULES, ALLOWED_PACKAGES, ALLOWED_PROJECT_MODULES } from "@/lib/generated-app/project-files"
 import { isHtmlWebsite, isWebsitePlatform, PLATFORM_LABELS, type AgentMode, type ProjectPlatform, type ProjectStatus } from "@/lib/projects"
 import { BASE_THEME_TOKENS, THEME_TOKENS } from "@/lib/themes"
@@ -56,7 +56,7 @@ function projectSnapshotSection(state: PlannerState, product: string, unit: stri
   return `# Current project
 - Phase: ${phaseDescription(state)}
 - Target platform: ${PLATFORM_LABELS[state.platform]}
-${state.originalPrompt ? `- Initial project prompt: "${state.originalPrompt}"\n` : ""}- AppForge plan: ${PLANS[state.account.plan].name}, with ${state.account.credits} credits left. Each new ${unit} costs ${SCREEN_CREDITS} credits and each round of changes ${EDIT_CREDITS}. Chatting and switching themes are free. If a tool reports a plan limit, tell them plainly and never say the work happened.
+${state.originalPrompt ? `- Initial project prompt: "${state.originalPrompt}"\n` : ""}- AppForge plan: ${PLANS[state.account.plan].name}, with ${state.account.credits} credits left. Each Plan/Build message costs ${PLAN_TURN_CREDITS} credit. Builds reserve ${SCREEN_CREDITS} per new ${unit} and ${EDIT_CREDITS} per edit round, then settle to actual model work (heavier apps cost more). Chat mode and theme switches are free. If a tool reports a plan limit, tell them plainly and never say the work happened.
 - Backend: ${backendDescription(state.backend)}
 - AI: ${state.ai.enabled ? "allowed" : "not allowed"} (text ${state.ai.text ? "ready" : "unavailable"}, speech to text ${state.ai.voice ? "ready" : "unavailable"}, text to speech ${state.ai.speech ? "ready" : "unavailable"}, photos ${state.ai.vision ? "ready" : "unavailable"})
 ${assetsSection(state)}${builtFiles.length > 0 ? `- Built ${unit} files: ${builtFiles.join(", ")}\n` : ""}- Current plan: ${state.plan ? `\n\`\`\`json\n${JSON.stringify({ ...state.plan, themePackage: undefined, collections: undefined, components: undefined, pendingChanges: undefined }, null, 2)}\n\`\`\`` : "none yet"}
@@ -197,7 +197,7 @@ export function plannerInstructions(state: PlannerState) {
 # Current project
 - Phase: ${phaseDescription(state)}
 - Target platform: ${PLATFORM_LABELS[state.platform]}
-- AppForge plan: ${PLANS[state.account.plan].name}, with ${state.account.credits} credits left. Each new ${unit} costs ${SCREEN_CREDITS} credits and each round of changes ${EDIT_CREDITS}. Chatting and switching themes are free. If a tool reports a plan limit, tell them plainly and never say the work happened.
+- AppForge plan: ${PLANS[state.account.plan].name}, with ${state.account.credits} credits left. Each Plan/Build message costs ${PLAN_TURN_CREDITS} credit. Builds reserve ${SCREEN_CREDITS} per new ${unit} and ${EDIT_CREDITS} per edit round, then settle to actual model work. Chat mode and theme switches are free. If a tool reports a plan limit, tell them plainly and never say the work happened.
 - Backend: ${backendDescription(state.backend)}
 - AI: ${state.ai.enabled ? "allowed" : "not allowed"} (text ${state.ai.text ? "ready" : "unavailable"}, speech to text ${state.ai.voice ? "ready" : "unavailable"}, text to speech ${state.ai.speech ? "ready" : "unavailable"}, photos ${state.ai.vision ? "ready" : "unavailable"})
 ${assetsSection(state)}- Current plan: ${state.plan ? `\n\`\`\`json\n${JSON.stringify({ ...state.plan, themePackage: undefined, collections: undefined, components: undefined, pendingChanges: undefined }, null, 2)}\n\`\`\`` : "none yet"}

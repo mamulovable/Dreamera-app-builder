@@ -13,6 +13,7 @@ import {
   type ProjectScreen,
 } from "@/lib/agent-protocol"
 import type { BackendStatus } from "@/lib/backend-protocol"
+import { useAuth } from "@/lib/auth-client"
 import { isUpgradeReason } from "@/lib/plans"
 import type { ProjectStatus } from "@/lib/projects"
 import { useUpgradeDialog } from "@/components/billing/upgrade-dialog"
@@ -225,6 +226,7 @@ function applyEvent(state: AgentState, event: AgentEvent): AgentState {
         activityStartedAt: null,
         lastPulseAt: null,
       }
+    case "credits":
     case "upgrade":
     case "done":
       return state
@@ -284,6 +286,7 @@ export function useProjectAgent(
   })
   const busyRef = React.useRef(false)
   const openUpgrade = useUpgradeDialog()
+  const { refresh } = useAuth()
 
   const send = React.useCallback(
     async (request: AgentRequest): Promise<boolean> => {
@@ -322,6 +325,7 @@ export function useProjectAgent(
         for (let attempt = 0; ; attempt++) {
           const onEvent = (event: AgentEvent) => {
             if (event.type === "upgrade") openUpgrade(event.reason)
+            if (event.type === "credits") void refresh()
             dispatch({ type: "event", event })
           }
           if (await readEvents(response.body, onEvent)) return true
@@ -346,7 +350,7 @@ export function useProjectAgent(
         dispatch({ type: "end" })
       }
     },
-    [openUpgrade, projectId]
+    [openUpgrade, projectId, refresh]
   )
 
   // Start (or reattach to) the agent once when the workspace opens.

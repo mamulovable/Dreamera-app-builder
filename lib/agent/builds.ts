@@ -4,7 +4,7 @@ import { and, asc, eq, gt, sql, type SQL } from "drizzle-orm"
 import { buildEvents, builds, db, projects, screens, type Project } from "@/db"
 import { toProjectScreen, type AgentEvent, type AppPlan } from "@/lib/agent-protocol"
 import { prepareScreens, runBuildStep } from "@/lib/agent/builder"
-import { refundCharge, refundUnfinishedBuild, type BuildCharge } from "@/lib/billing/credits"
+import { refundCharge, settleBuildCredits, type BuildCharge } from "@/lib/billing/credits"
 import { isHtmlWebsite } from "@/lib/projects"
 import { getJobRun, jobCallbackBase, jobsEndpointUp, startJobRun } from "@/lib/jobs"
 
@@ -329,7 +329,11 @@ export async function failBuild(buildId: string, message = FAILED_MESSAGE, onlyI
     .where(and(eq(screens.projectId, build.projectId), sql`${screens.status} in ('pending', 'generating')`))
     .returning()
   await db.update(projects).set({ status: "failed" }).where(eq(projects.id, build.projectId))
-  await refundUnfinishedBuild(buildId).catch((error) => console.error(`Refunding build ${buildId} failed`, error))
+  const settled = await settleBuildCredits(buildId).catch((error) => {
+    console.error(`Settling build ${buildId} failed`, error)
+    return null
+  })
+  if (settled) log.emit({ type: "credits", used: settled.used, reserved: settled.reserved, refunded: settled.refunded })
 
   stuck.sort((a, b) => a.position - b.position)
   for (const row of stuck) log.emit({ type: "screen", screen: toProjectScreen(row) })

@@ -7,6 +7,8 @@ export type BuilderCallScope = {
   userId: number
   kind: BuilderCallKind
   label: string
+  /** When set, logged calls settle against this build's credit charge. */
+  buildId?: string | null
 }
 
 const storage = new AsyncLocalStorage<BuilderCallScope>()

@@ -10,6 +10,8 @@ import {
 } from "lucide-react"
 
 import {
+  FREE_DAILY_CREDITS,
+  FREE_DAILY_MONTHLY_CAP,
   FREE_SIGNUP_CREDITS,
   PLANS,
   PRO_MONTHLY_CREDITS,
@@ -310,7 +312,7 @@ function PossibilitiesSection() {
 
 function LandingPricing() {
   const freeFeatures = [
-    `${FREE_SIGNUP_CREDITS} one-time credits that never expire`,
+    `${FREE_SIGNUP_CREDITS} welcome + ${FREE_DAILY_CREDITS}/day (max ${FREE_DAILY_MONTHLY_CAP}/mo)`,
     `${PLANS.free.maxProjects} projects`,
     `Up to ${PLANS.free.maxScreens} screens per project`,
     "Publish as a website",

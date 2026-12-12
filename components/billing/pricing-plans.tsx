@@ -7,12 +7,12 @@ import { CheckIcon, Loader2Icon, MinusIcon, SparklesIcon } from "lucide-react"
 
 import { useAuth } from "@/lib/auth-client"
 import {
-  EDIT_CREDITS,
+  FREE_DAILY_CREDITS,
+  FREE_DAILY_MONTHLY_CAP,
   FREE_SIGNUP_CREDITS,
   PLANS,
   PRO_MONTHLY_CREDITS,
   PRO_PRICE_LABEL,
-  SMALL_APP_CREDITS,
   type PlanId,
 } from "@/lib/plans"
 import { cn } from "@/lib/utils"
@@ -34,13 +34,13 @@ import { useSignInDialog } from "@/components/home/sign-in-dialog"
 const FEATURES: { label: string; free: string | boolean; pro: string | boolean }[] = [
   {
     label: "Credits",
-    free: `${FREE_SIGNUP_CREDITS} one-time credits that never expire`,
+    free: `${FREE_SIGNUP_CREDITS} welcome + ${FREE_DAILY_CREDITS}/day (up to ${FREE_DAILY_MONTHLY_CAP}/mo)`,
     pro: `${PRO_MONTHLY_CREDITS.toLocaleString()} credits every month. Unused ones expire at renewal`,
   },
   {
-    label: "What they build",
-    free: `About ${Math.floor((FREE_SIGNUP_CREDITS - 4 * EDIT_CREDITS) / SMALL_APP_CREDITS)} small apps and 4 edits`,
-    pro: `About ${PRO_MONTHLY_CREDITS / SMALL_APP_CREDITS} small apps or ${PRO_MONTHLY_CREDITS / EDIT_CREDITS} edits`,
+    label: "How they're spent",
+    free: "Usage-based: light edits cost less, heavy builds settle higher",
+    pro: "Same usage-based metering — complex apps use more credits",
   },
   { label: "Projects", free: `${PLANS.free.maxProjects} projects`, pro: "Unlimited projects" },
   { label: "Screens", free: `Up to ${PLANS.free.maxScreens} screens per project`, pro: `Up to ${PLANS.pro.maxScreens} screens per project` },

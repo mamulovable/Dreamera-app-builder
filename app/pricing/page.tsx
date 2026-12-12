@@ -6,7 +6,17 @@ import { SiteFooter } from "@/components/home/site-footer"
 import { SiteHeader } from "@/components/home/site-header"
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
 import { confirmCheckout } from "@/lib/billing/bachs"
-import { EDIT_CREDITS, IMAGE_CREDITS, PLANS, PRO_MONTHLY_CREDITS, SCREEN_CREDITS, SMALL_APP_CREDITS } from "@/lib/plans"
+import {
+  EDIT_CREDITS,
+  FREE_DAILY_CREDITS,
+  FREE_DAILY_MONTHLY_CAP,
+  IMAGE_CREDITS,
+  PLAN_TURN_CREDITS,
+  PLANS,
+  PRO_MONTHLY_CREDITS,
+  SCREEN_CREDITS,
+  SMALL_APP_CREDITS,
+} from "@/lib/plans"
 import { getCurrentUser } from "@/lib/session"
 
 export const metadata: Metadata = {
@@ -15,20 +25,20 @@ export const metadata: Metadata = {
 }
 
 const CREDIT_COSTS = [
-  { value: SMALL_APP_CREDITS, label: "A small app", detail: `4 screens, at ${SCREEN_CREDITS} credits each` },
-  { value: EDIT_CREDITS, label: "An edit", detail: "One round of changes by chat" },
+  { value: PLAN_TURN_CREDITS, label: "A Plan/Build message", detail: "Chat mode stays free" },
+  { value: SMALL_APP_CREDITS, label: "Small app (reserve)", detail: `4 screens × ${SCREEN_CREDITS}, then settles to work done` },
+  { value: EDIT_CREDITS, label: "An edit (reserve)", detail: "One round of changes; settles up if the work is heavier" },
   { value: IMAGE_CREDITS, label: "An AI image", detail: "Made or changed in edit mode" },
-  { value: 0, label: "Planning", detail: "Chatting, plans, and theme switches" },
 ]
 
 const QUESTIONS = [
   {
     question: "When are credits used?",
-    answer: `When a build starts. A new screen costs ${SCREEN_CREDITS} credits and a round of changes costs ${EDIT_CREDITS}, and a new screen added in that round costs ${SCREEN_CREDITS} on top. If a build fails, you get back the credits for what it didn't finish.`,
+    answer: `Plan and Build mode messages cost ${PLAN_TURN_CREDITS} credit each. When a build starts we reserve ${SCREEN_CREDITS} credits per new screen and ${EDIT_CREDITS} per edit round, then settle to the real model work — complex apps cost more than simple ones. Unused reserve comes back; Chat mode is free.`,
   },
   {
     question: "Do my credits roll over?",
-    answer: `Free credits never expire. Pro's monthly credits expire at each renewal and are replaced with a new ${PRO_MONTHLY_CREDITS.toLocaleString()}. Free credits you still have when you join Pro stay yours, and are used after the monthly ones.`,
+    answer: `Permanent Free credits (signup + daily drip) never expire. Free gets ${FREE_DAILY_CREDITS} more each UTC day, up to ${FREE_DAILY_MONTHLY_CAP} from the drip each month. Pro's monthly credits expire at each renewal and are replaced with a new ${PRO_MONTHLY_CREDITS.toLocaleString()}. Free credits you still have when you join Pro stay yours, and are used after the monthly ones.`,
   },
   {
     question: "Can I downgrade at any time?",
@@ -72,11 +82,14 @@ export default async function PricingPage({ searchParams }: { searchParams: Prom
             <h2 id="credit-costs" className="text-center text-2xl font-semibold tracking-tight">
               How credits work
             </h2>
+            <p className="mx-auto mt-3 max-w-2xl text-center text-sm text-muted-foreground">
+              Credits track real build work. Light edits stay cheap; big, feature-heavy builds settle higher.
+            </p>
             <ul className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {CREDIT_COSTS.map(({ value, label, detail }) => (
                 <li key={label} className="rounded-3xl border border-border/60 bg-card/70 p-5">
                   <p className="text-3xl font-semibold tracking-tight text-brand-dark">
-                    {value === 0 ? "Free" : `${value} ${value === 1 ? "credit" : "credits"}`}
+                    {value === 0 ? "Free" : `${value}+`}
                   </p>
                   <p className="mt-2 text-sm font-medium">{label}</p>
                   <p className="mt-0.5 text-xs text-muted-foreground">{detail}</p>
