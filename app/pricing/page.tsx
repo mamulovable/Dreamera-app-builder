@@ -6,36 +6,54 @@ import { SiteFooter } from "@/components/home/site-footer"
 import { SiteHeader } from "@/components/home/site-header"
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
 import { confirmCheckout } from "@/lib/billing/bachs"
-import { EDIT_CREDITS, IMAGE_CREDITS, PLANS, PRO_MONTHLY_CREDITS, SCREEN_CREDITS, SMALL_APP_CREDITS } from "@/lib/plans"
+import {
+  EDIT_CREDITS,
+  FREE_DAILY_CREDITS,
+  FREE_DAILY_MONTHLY_CAP,
+  IMAGE_CREDITS,
+  PLAN_TURN_CREDITS,
+  PLAN_WEEKLY_CREDITS,
+  PLANS,
+  SCREEN_CREDITS,
+  SMALL_APP_CREDITS,
+  STARTER_PACK_DAYS,
+  formatNgnPrice,
+  planPriceLabel,
+  starterPackPriceLabel,
+} from "@/lib/plans"
 import { getCurrentUser } from "@/lib/session"
 
 export const metadata: Metadata = {
   title: "Pricing — Dreamera",
-  description: "Start free and build your first apps with AI. Upgrade to Pro for unlimited projects and iOS and Android exports.",
+  description: "Start free in naira. Starter, Builder, and Pro plans with weekly credit refills for building apps with AI.",
 }
 
 const CREDIT_COSTS = [
-  { value: SMALL_APP_CREDITS, label: "A small app", detail: `4 screens, at ${SCREEN_CREDITS} credits each` },
-  { value: EDIT_CREDITS, label: "An edit", detail: "One round of changes by chat" },
-  { value: IMAGE_CREDITS, label: "An AI image", detail: "Made or changed in edit mode" },
-  { value: 0, label: "Planning", detail: "Chatting, plans, and theme switches" },
+  { value: `${PLAN_TURN_CREDITS}`, label: "A Plan/Build message", detail: "Chat mode stays free" },
+  { value: `${SMALL_APP_CREDITS}+`, label: "Small app (reserve)", detail: `4 screens × ${SCREEN_CREDITS}, then settles to work done` },
+  { value: `${EDIT_CREDITS}+`, label: "An edit (reserve)", detail: "Settles up if the work is heavier" },
+  { value: `${IMAGE_CREDITS}`, label: "An AI image", detail: "Made or changed in edit mode" },
 ]
 
 const QUESTIONS = [
   {
     question: "When are credits used?",
-    answer: `When a build starts. A new screen costs ${SCREEN_CREDITS} credits and a round of changes costs ${EDIT_CREDITS}, and a new screen added in that round costs ${SCREEN_CREDITS} on top. If a build fails, you get back the credits for what it didn't finish.`,
+    answer: `Plan and Build mode messages cost ${PLAN_TURN_CREDITS} credit each. When a build starts we reserve ${SCREEN_CREDITS} credits per new screen and ${EDIT_CREDITS} per edit round, then settle to the real model work — complex apps cost more than simple ones. Unused reserve comes back; Chat mode is free.`,
   },
   {
-    question: "Do my credits roll over?",
-    answer: `Free credits never expire. Pro's monthly credits expire at each renewal and are replaced with a new ${PRO_MONTHLY_CREDITS.toLocaleString()}. Free credits you still have when you join Pro stay yours, and are used after the monthly ones.`,
+    question: "How do weekly credits work?",
+    answer: `Paid plans are priced monthly in naira (${planPriceLabel("starter")} / ${planPriceLabel("builder")} / ${planPriceLabel("pro")}). Credits refill every UTC week — Starter ${PLAN_WEEKLY_CREDITS.starter}, Builder ${PLAN_WEEKLY_CREDITS.builder}, Pro ${PLAN_WEEKLY_CREDITS.pro} — and unused credits roll until month end. Free gets ${FREE_DAILY_CREDITS}/day (up to ${FREE_DAILY_MONTHLY_CAP}/mo) that never expire, with up to ${PLANS.free.maxScreens} screens per project.`,
+  },
+  {
+    question: "What is the Starter launch pack?",
+    answer: `Pay ${starterPackPriceLabel()} once for ${STARTER_PACK_DAYS} days of Starter — same weekly credits and limits, no auto-renew. When the pack ends you move to Free (or upgrade to a monthly plan). You can also subscribe to Starter monthly at ${planPriceLabel("starter")}/mo.`,
   },
   {
     question: "Can I downgrade at any time?",
-    answer: `Yes. You keep Pro until the end of the period you've paid for, and then move to Free. Your projects stay yours, even if you have more than ${PLANS.free.maxProjects}, but you can't start new ones beyond that.`,
+    answer: `Yes. You keep your paid plan until the end of the period you've paid for, and then move to Free. Your projects stay yours, even if you have more than ${PLANS.free.maxProjects}, but you can't start new ones beyond that.`,
   },
   {
-    question: "Can I publish on the Free plan?",
+    question: "Can I publish on Free or Starter?",
     answer: "Yes, as a website with its own address. Building .aab, .apk, and .ipa files for the app stores is part of Pro.",
   },
 ]
@@ -60,9 +78,9 @@ export default async function PricingPage({ searchParams }: { searchParams: Prom
 
         <main className="relative mx-auto max-w-6xl px-4 pb-24 sm:px-6">
           <section className="mx-auto max-w-2xl pt-14 pb-10 text-center sm:pt-20">
-            <h1 className="text-4xl font-semibold tracking-tight text-balance sm:text-5xl">Simple pricing for building apps</h1>
+            <h1 className="text-4xl font-semibold tracking-tight text-balance sm:text-5xl">Simple pricing in naira</h1>
             <p className="mt-5 text-base text-pretty text-muted-foreground sm:text-lg">
-              Start free, and upgrade when you're ready to ship to the app stores.
+              Start free from {formatNgnPrice(0)}. Paid plans from {planPriceLabel("starter")}/month — usage refills every week.
             </p>
           </section>
 
@@ -72,12 +90,13 @@ export default async function PricingPage({ searchParams }: { searchParams: Prom
             <h2 id="credit-costs" className="text-center text-2xl font-semibold tracking-tight">
               How credits work
             </h2>
+            <p className="mx-auto mt-3 max-w-2xl text-center text-sm text-muted-foreground">
+              Credits track real build work. Light edits stay cheap; big, feature-heavy builds settle higher.
+            </p>
             <ul className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {CREDIT_COSTS.map(({ value, label, detail }) => (
                 <li key={label} className="rounded-3xl border border-border/60 bg-card/70 p-5">
-                  <p className="text-3xl font-semibold tracking-tight text-brand-dark">
-                    {value === 0 ? "Free" : `${value} ${value === 1 ? "credit" : "credits"}`}
-                  </p>
+                  <p className="text-3xl font-semibold tracking-tight text-brand-dark">{value}</p>
                   <p className="mt-2 text-sm font-medium">{label}</p>
                   <p className="mt-0.5 text-xs text-muted-foreground">{detail}</p>
                 </li>

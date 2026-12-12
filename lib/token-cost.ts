@@ -1,5 +1,6 @@
-/** Fixed admin conversion from USD app cost into Nigerian naira. */
-export const NGN_PER_USD = 1500
+import { CREDIT_COST_MARKUP, NGN_PER_USD, creditsFromProviderUsd } from "@/lib/plans"
+
+export { NGN_PER_USD }
 
 export type ModelTokenPrice = { input: number; output: number }
 
@@ -16,8 +17,8 @@ function priceFor(model: string, prices: ModelPriceBook, fallback: ModelTokenPri
   return prices[model] ?? fallback
 }
 
-/** Build cost from each model's own tokens and price, then app cost at twice that. */
-export function appBuildCostFromModels(
+/** Provider USD from each model's tokens and price book. */
+export function providerCostFromModels(
   byModel: ModelTokenUsage[],
   prices: ModelPriceBook,
   fallback: ModelTokenPrice = { input: 0, output: 0 }
@@ -28,8 +29,27 @@ export function appBuildCostFromModels(
     build +=
       (row.inputTokens / 1_000_000) * price.input + (row.outputTokens / 1_000_000) * price.output
   }
-  const app = build * 2
+  return build
+}
+
+/** Build cost from each model's own tokens and price, then app cost at the credit markup. */
+export function appBuildCostFromModels(
+  byModel: ModelTokenUsage[],
+  prices: ModelPriceBook,
+  fallback: ModelTokenPrice = { input: 0, output: 0 }
+) {
+  const build = providerCostFromModels(byModel, prices, fallback)
+  const app = build * CREDIT_COST_MARKUP
   return { build, app, appNgn: app * NGN_PER_USD }
+}
+
+/** User-facing credits for logged model usage (ceil, never undercharge). */
+export function creditsFromModelUsage(
+  byModel: ModelTokenUsage[],
+  prices: ModelPriceBook,
+  fallback: ModelTokenPrice = { input: 0, output: 0 }
+) {
+  return creditsFromProviderUsd(providerCostFromModels(byModel, prices, fallback))
 }
 
 /** Flat-rate helper when tokens are not split by model. Prefer appBuildCostFromModels. */

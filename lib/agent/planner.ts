@@ -214,7 +214,7 @@ function creditsMissing(ctx: PlannerContext, plan: AppPlan) {
   const cost = buildCost(plan, ctx.rows)
   if (cost <= ctx.account.credits) return null
   ctx.run.emit({ type: "upgrade", reason: "credits" })
-  return `This costs ${cost} credits and the person has ${ctx.account.credits}. ${UPGRADE_NOTE}`
+  return `This needs about ${cost} credits to start (final cost follows the work) and the person has ${ctx.account.credits}. ${UPGRADE_NOTE}`
 }
 
 const proposePlan = tool<typeof planSchema, PlannerContext>({

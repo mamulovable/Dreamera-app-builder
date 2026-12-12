@@ -5,27 +5,36 @@ import { format } from "date-fns"
 import { ArrowRightIcon, CoinsIcon, FolderIcon, SparklesIcon } from "lucide-react"
 
 import type { SessionUser } from "@/lib/auth-client"
-import { EDIT_CREDITS, FREE_SIGNUP_CREDITS, PLANS, PRO_MONTHLY_CREDITS } from "@/lib/plans"
+import {
+  EDIT_CREDITS,
+  FREE_DAILY_CREDITS,
+  FREE_DAILY_MONTHLY_CAP,
+  FREE_SIGNUP_CREDITS,
+  PLANS,
+  isPaidPlan,
+  suggestedUpgradePlan,
+  weeklyCreditsFor,
+} from "@/lib/plans"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Progress } from "@/components/ui/progress"
 
 /** The person's plan and what's left of it. */
 export function PlanUsage({ user, projectCount }: { user: SessionUser; projectCount: number }) {
-  const isPro = user.plan === "pro"
+  const paid = isPaidPlan(user.plan)
   const { maxProjects } = PLANS[user.plan]
-  // Credits refunded or kept from Free can put this above the allowance, which simply shows as full.
-  const allowance = isPro ? PRO_MONTHLY_CREDITS : FREE_SIGNUP_CREDITS
+  const allowance = paid ? weeklyCreditsFor(user.plan) : FREE_SIGNUP_CREDITS + FREE_DAILY_MONTHLY_CAP
   const low = user.credits < EDIT_CREDITS
   const projectsFull = maxProjects !== null && projectCount >= maxProjects
   const periodEnd = user.currentPeriodEnd && format(new Date(user.currentPeriodEnd), "MMM d")
+  const upgrade = suggestedUpgradePlan(user.plan)
 
   return (
     <div className="grid gap-4 rounded-[2rem] border border-border/60 bg-card/70 p-5 shadow-[0_8px_32px_-12px_rgba(76,29,149,0.15)] backdrop-blur-xl sm:grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-center sm:gap-6">
       <div>
         <p className="text-xs text-muted-foreground">Current plan</p>
-        <p className={cn("mt-1 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-semibold", isPro ? "bg-brand text-white" : "bg-brand/10 text-brand-dark")}>
-          {isPro && <SparklesIcon className="size-3.5" />}
+        <p className={cn("mt-1 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-semibold", paid ? "bg-brand text-white" : "bg-brand/10 text-brand-dark")}>
+          {paid && <SparklesIcon className="size-3.5" />}
           {PLANS[user.plan].name}
         </p>
       </div>
@@ -37,15 +46,15 @@ export function PlanUsage({ user, projectCount }: { user: SessionUser; projectCo
             {user.credits.toLocaleString()} credits left
           </span>
         </p>
-        <Progress value={Math.min((user.credits / allowance) * 100, 100)} aria-label="Credits left" className="mt-2" />
+        <Progress value={Math.min((user.credits / Math.max(allowance, 1)) * 100, 100)} aria-label="Credits left" className="mt-2" />
         <p className={cn("mt-1.5 text-xs", low ? "font-medium text-destructive" : "text-muted-foreground")}>
           {low
             ? "Not enough left for another change."
-            : !isPro
-              ? "One-time credits that never expire."
+            : !paid
+              ? `${FREE_DAILY_CREDITS} free credits drip each day (up to ${FREE_DAILY_MONTHLY_CAP}/mo). Permanent credits never expire.`
               : user.cancelAtPeriodEnd
-                ? `Monthly credits end with Pro on ${periodEnd}.`
-                : `Unused monthly credits expire on ${periodEnd}.`}
+                ? `Weekly credits end with ${PLANS[user.plan].name} on ${periodEnd}.`
+                : `${weeklyCreditsFor(user.plan)} credits refill each week (unused roll until month end). Plan renews ${periodEnd ? `on ${periodEnd}` : "monthly"}.`}
         </p>
       </div>
 
@@ -56,11 +65,11 @@ export function PlanUsage({ user, projectCount }: { user: SessionUser; projectCo
         </p>
         {maxProjects !== null && <Progress value={Math.min((projectCount / maxProjects) * 100, 100)} aria-label="Projects used" className="mt-2" />}
         <p className={cn("mt-1.5 text-xs", projectsFull ? "font-medium text-destructive" : "text-muted-foreground")}>
-          {maxProjects === null ? "Unlimited on Pro." : projectsFull ? "You've used all your projects." : `Up to ${PLANS[user.plan].maxScreens} screens each.`}
+          {maxProjects === null ? "Unlimited on this plan." : projectsFull ? "You've used all your projects." : `Up to ${PLANS[user.plan].maxScreens} screens each.`}
         </p>
       </div>
 
-      {isPro ? (
+      {user.plan === "pro" ? (
         <Button variant="outline" className="h-10 rounded-full px-4" render={<Link href="/pricing" />} nativeButton={false}>
           Manage plan
           <ArrowRightIcon />
@@ -72,7 +81,7 @@ export function PlanUsage({ user, projectCount }: { user: SessionUser; projectCo
           nativeButton={false}
         >
           <SparklesIcon />
-          Upgrade to Pro
+          Upgrade to {PLANS[upgrade].name}
         </Button>
       )}
     </div>

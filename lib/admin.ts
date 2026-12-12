@@ -151,11 +151,11 @@ export async function getAdminOverview() {
     db.select({ totalProjects: count() }).from(projects),
     db.select({ readyProjects: count() }).from(projects).where(eq(projects.status, "ready")),
     db.select({ buildingProjects: count() }).from(projects).where(eq(projects.status, "building")),
-    db.select({ proSubscribers: count() }).from(users).where(eq(users.plan, "pro")),
+    db.select({ proSubscribers: count() }).from(users).where(inArray(users.plan, ["starter", "builder", "pro"])),
     db
       .select({ cancelingPro: count() })
       .from(users)
-      .where(and(eq(users.plan, "pro"), eq(users.cancelAtPeriodEnd, true))),
+      .where(and(inArray(users.plan, ["starter", "builder", "pro"]), eq(users.cancelAtPeriodEnd, true))),
     db.select({ publicApps: count() }).from(projects).where(eq(projects.isPublic, true)),
     db.select({ activeBuilds: count() }).from(builds).where(eq(builds.status, "active")),
     db.select({ failedProjects: count() }).from(projects).where(eq(projects.status, "failed")),
@@ -263,7 +263,7 @@ export async function getAdminOverview() {
     count: statusByKey.get(status) ?? 0,
   }))
   const planByKey = new Map(planRows.map((row) => [row.plan, row.count]))
-  const plans = (["free", "pro"] as const).map((plan) => ({
+  const plans = (["free", "starter", "builder", "pro"] as const).map((plan) => ({
     key: plan,
     label: PLANS[plan].name,
     count: planByKey.get(plan) ?? 0,
@@ -368,7 +368,29 @@ export async function getAdminBuilderUsage() {
       .from(builderCalls)
       .where(gte(builderCalls.createdAt, since))
       .groupBy(dayKey),
-    db.select().from(builderCalls).orderBy(desc(builderCalls.createdAt)).limit(80),
+    db
+      .select({
+        id: builderCalls.id,
+        userId: builderCalls.userId,
+        projectId: builderCalls.projectId,
+        userEmail: builderCalls.userEmail,
+        projectTitle: builderCalls.projectTitle,
+        kind: builderCalls.kind,
+        label: builderCalls.label,
+        provider: builderCalls.provider,
+        model: builderCalls.model,
+        status: builderCalls.status,
+        inputTokens: builderCalls.inputTokens,
+        cachedInputTokens: builderCalls.cachedInputTokens,
+        outputTokens: builderCalls.outputTokens,
+        totalTokens: builderCalls.totalTokens,
+        error: builderCalls.error,
+        durationMs: builderCalls.durationMs,
+        createdAt: builderCalls.createdAt,
+      })
+      .from(builderCalls)
+      .orderBy(desc(builderCalls.createdAt))
+      .limit(80),
     db
       .select({
         projectId: builderCalls.projectId,

@@ -6,62 +6,72 @@ import { CheckIcon, CoinsIcon, FolderPlusIcon, LayersIcon, Loader2Icon, Smartpho
 import { format } from "date-fns"
 
 import { useAuth } from "@/lib/auth-client"
-import { PLANS, PRO_MONTHLY_CREDITS, PRO_PRICE_LABEL, type UpgradeReason } from "@/lib/plans"
+import {
+  PLANS,
+  STARTER_PACK_ID,
+  approxMonthlyCredits,
+  isPaidPlan,
+  planPriceLabel,
+  starterPackPriceLabel,
+  suggestedUpgradePlan,
+  weeklyCreditsFor,
+  type PaidPlanId,
+  type UpgradeReason,
+} from "@/lib/plans"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 
-const REASONS: Record<UpgradeReason, { icon: LucideIcon; title: string; description: string }> = {
+const REASONS: Record<UpgradeReason, { icon: LucideIcon; title: string; description: (next: PaidPlanId) => string }> = {
   projects: {
     icon: FolderPlusIcon,
-    title: "You've used your free projects",
-    description: `The Free plan includes ${PLANS.free.maxProjects} projects. Join Pro to build as many as you like.`,
+    title: "You've used your project slots",
+    description: (next) => `Upgrade to ${PLANS[next].name} for more projects.`,
   },
   screens: {
     icon: LayersIcon,
     title: "This app needs more screens",
-    description: `The Free plan allows ${PLANS.free.maxScreens} screens per project. Join Pro to build up to ${PLANS.pro.maxScreens}.`,
+    description: (next) => `Upgrade to ${PLANS[next].name} to build up to ${PLANS[next].maxScreens} screens per project.`,
   },
   credits: {
     icon: CoinsIcon,
     title: "You're out of credits",
-    description: "You don't have enough credits for this. Join Pro to get a fresh set every month.",
+    description: (next) => `Upgrade to ${PLANS[next].name} for ${weeklyCreditsFor(next)} credits every week.`,
   },
   "native-publish": {
     icon: SmartphoneIcon,
     title: "Publish to the app stores with Pro",
-    description: "Exporting for iOS and Android is part of Pro. On Free, you can still publish your app as a website.",
+    description: () => "Exporting for iOS and Android is part of Pro. You can still publish as a website on lower plans.",
   },
 }
-
-const PRO_HIGHLIGHTS = [
-  `${PRO_MONTHLY_CREDITS.toLocaleString()} credits every month`,
-  "Unlimited projects",
-  `Up to ${PLANS.pro.maxScreens} screens per project`,
-  "Export for iOS and Android",
-]
 
 /** Sends the browser to a billing page from `/api/billing`. */
 export function useBillingRedirect() {
   const [pending, setPending] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
 
-  const redirect = React.useCallback(async (action: "upgrade" | "manage") => {
-    setPending(true)
-    setError(null)
-    const response = await fetch("/api/billing", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action }),
-    }).catch(() => null)
-    const body = await response?.json().catch(() => null)
-    if (response?.ok && body?.url) {
-      // Stays pending until the browser has left.
-      window.location.href = body.url
-      return
-    }
-    setPending(false)
-    setError(body?.error ?? "Couldn't reach the server. Check your connection and try again.")
-  }, [])
+  const redirect = React.useCallback(
+    async (action: "upgrade" | "manage", plan?: PaidPlanId, options?: { pack?: typeof STARTER_PACK_ID }) => {
+      setPending(true)
+      setError(null)
+      const response = await fetch("/api/billing", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action,
+          ...(plan ? { plan } : {}),
+          ...(options?.pack ? { pack: options.pack } : {}),
+        }),
+      }).catch(() => null)
+      const body = await response?.json().catch(() => null)
+      if (response?.ok && body?.url) {
+        window.location.href = body.url
+        return
+      }
+      setPending(false)
+      setError(body?.error ?? "Couldn't reach the server. Check your connection and try again.")
+    },
+    []
+  )
 
   return { redirect, pending, error }
 }
@@ -77,7 +87,6 @@ export function useUpgradeDialog() {
 
 export function UpgradeDialogProvider({ children }: { children: React.ReactNode }) {
   const [open, setOpen] = React.useState(false)
-  // Stays on its reason while the dialog animates closed.
   const [reason, setReason] = React.useState<UpgradeReason>("credits")
   const openUpgrade = React.useCallback((next: UpgradeReason) => {
     setReason(next)
@@ -95,10 +104,11 @@ export function UpgradeDialogProvider({ children }: { children: React.ReactNode 
 function UpgradeDialog({ reason, open, onOpenChange }: { reason: UpgradeReason; open: boolean; onOpenChange: (open: boolean) => void }) {
   const { user } = useAuth()
   const { redirect, pending, error } = useBillingRedirect()
+  const nextPlan: PaidPlanId = reason === "native-publish" ? "pro" : suggestedUpgradePlan(user?.plan ?? "free")
   const { icon: Icon, title, description } = REASONS[reason]
-  const alreadyPro = user?.plan === "pro"
+  const onTopTier = user && isPaidPlan(user.plan) && (user.plan === "pro" || (reason !== "native-publish" && user.plan === nextPlan))
 
-  if (alreadyPro) {
+  if (onTopTier || (user?.plan === "pro" && reason === "credits")) {
     return (
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent className="gap-5 rounded-3xl p-6 sm:max-w-sm">
@@ -106,20 +116,27 @@ function UpgradeDialog({ reason, open, onOpenChange }: { reason: UpgradeReason; 
             <span className="mb-1 flex size-12 items-center justify-center rounded-2xl bg-linear-to-br from-brand/15 to-brand-accent/15 text-brand">
               <CoinsIcon className="size-5" />
             </span>
-            <DialogTitle className="text-lg font-semibold tracking-tight">You've used this month's credits</DialogTitle>
+            <DialogTitle className="text-lg font-semibold tracking-tight">You&apos;ve used this week&apos;s credits</DialogTitle>
             <DialogDescription>
-              {user.currentPeriodEnd && !user.cancelAtPeriodEnd
-                ? `You'll get ${PRO_MONTHLY_CREDITS.toLocaleString()} more when Pro renews on ${format(new Date(user.currentPeriodEnd), "MMMM d")}.`
+              {user?.currentPeriodEnd && !user.cancelAtPeriodEnd && isPaidPlan(user.plan)
+                ? `You'll get ${weeklyCreditsFor(user.plan)} more at the next weekly refill (unused credits roll until month end). Your plan renews on ${format(new Date(user.currentPeriodEnd), "MMMM d")}.`
                 : "You don't have enough credits left for this."}
             </DialogDescription>
           </DialogHeader>
-          <Button variant="outline" className="h-10 rounded-full" onClick={() => onOpenChange(false)}>
-            Got it
+          <Button variant="outline" className="h-10 rounded-full" render={<Link href="/pricing" />} nativeButton={false} onClick={() => onOpenChange(false)}>
+            See plans
           </Button>
         </DialogContent>
       </Dialog>
     )
   }
+
+  const highlights = [
+    `${weeklyCreditsFor(nextPlan)} credits every week (~${approxMonthlyCredits(nextPlan)}/mo)`,
+    PLANS[nextPlan].maxProjects === null ? "Unlimited projects" : `Up to ${PLANS[nextPlan].maxProjects} projects`,
+    `Up to ${PLANS[nextPlan].maxScreens} screens per project`,
+    PLANS[nextPlan].nativePublish ? "Export for iOS and Android" : "Publish as a website",
+  ]
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -130,13 +147,13 @@ function UpgradeDialog({ reason, open, onOpenChange }: { reason: UpgradeReason; 
           </span>
           <DialogHeader className="gap-1 text-left">
             <DialogTitle className="text-xl font-semibold tracking-tight text-white">{title}</DialogTitle>
-            <DialogDescription className="text-white/85">{description}</DialogDescription>
+            <DialogDescription className="text-white/85">{description(nextPlan)}</DialogDescription>
           </DialogHeader>
         </div>
 
         <div className="space-y-4 px-6 pb-6">
           <ul className="space-y-2">
-            {PRO_HIGHLIGHTS.map((item) => (
+            {highlights.map((item) => (
               <li key={item} className="flex items-center gap-2.5 text-sm">
                 <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-brand/10 text-brand-dark">
                   <CheckIcon className="size-3" />
@@ -156,10 +173,25 @@ function UpgradeDialog({ reason, open, onOpenChange }: { reason: UpgradeReason; 
             <Button
               className="h-11 w-full rounded-full bg-brand text-white shadow-md shadow-brand/30 hover:opacity-95"
               disabled={pending}
-              onClick={() => void redirect("upgrade")}
+              onClick={() => {
+                const paid = isPaidPlan(user?.plan ?? "free")
+                if (paid) {
+                  void redirect("manage", nextPlan)
+                  return
+                }
+                if (nextPlan === "starter") {
+                  void redirect("upgrade", "starter", { pack: STARTER_PACK_ID })
+                  return
+                }
+                void redirect("upgrade", nextPlan)
+              }}
             >
               {pending ? <Loader2Icon className="animate-spin" /> : <SparklesIcon />}
-              Join Pro for {PRO_PRICE_LABEL}/month
+              {isPaidPlan(user?.plan ?? "free")
+                ? `Change to ${PLANS[nextPlan].name}`
+                : nextPlan === "starter"
+                  ? `Starter launch pack — ${starterPackPriceLabel()} / 3 months`
+                  : `Join ${PLANS[nextPlan].name} for ${planPriceLabel(nextPlan)}/month`}
             </Button>
             <Button variant="ghost" className="h-10 w-full rounded-full text-muted-foreground" render={<Link href="/pricing" />} nativeButton={false} onClick={() => onOpenChange(false)}>
               Compare plans

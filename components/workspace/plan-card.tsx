@@ -141,7 +141,7 @@ export function PlanCard({
             {`Confirm & build ${plan.screens.length} ${unit === "page" ? "pages" : "screens"}`}
           </Button>
           <p className="text-center text-[11px] text-muted-foreground">
-            {`Uses ${buildCost(plan, screens)} credits. Want changes? Tell me in the chat below.`}
+            {`About ${buildCost(plan, screens)} credits to start — final cost follows the work done. Want changes? Tell me in the chat below.`}
           </p>
         </div>
       )}

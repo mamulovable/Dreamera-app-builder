@@ -11,7 +11,7 @@ import { changeCollections, generateFoundation, takeDataChunk } from "@/lib/agen
 import { BUILDER_INSTRUCTIONS, WEB_BUILDER_INSTRUCTIONS, builderPrompt } from "@/lib/agent/instructions"
 import { BuildLostError, type BuildLog } from "@/lib/agent/builds"
 import { fatalScreenProblem, screenProblems, visibleCode } from "@/lib/agent/validate-screen"
-import { refundUnfinishedBuild } from "@/lib/billing/credits"
+import { settleBuildCredits } from "@/lib/billing/credits"
 import { isBackendLinked, setUpBackend } from "@/lib/cloudhike/backend"
 import { queueHtmlPages, runHtmlBuildStep } from "@/lib/agent/html-build"
 import { fillGeneratedImages, hasGeneratedImages } from "@/lib/imagekit"
@@ -109,7 +109,7 @@ function changesSummary({ added, updated, removed, failed = [] }: PendingChanges
  */
 export function runBuildStep(log: BuildLog, project: Project) {
   return withBuilderCall(
-    { projectId: project.id, userId: project.userId, kind: "build", label: "Build" },
+    { projectId: project.id, userId: project.userId, kind: "build", label: "Build", buildId: log.buildId },
     () => runBuildStepScoped(log, project)
   )
 }
@@ -348,18 +348,24 @@ async function runBuildStepScoped(log: BuildLog, project: Project): Promise<bool
   log.emit({ type: "status", label: null })
   log.emit({ type: "project-status", status })
 
-  const refunded = status === "failed" ? await refundUnfinishedBuild(log.buildId) : 0
-  const refundNote = refunded > 0 ? ` I returned the ${refunded} credits for what didn't finish.` : ""
+  const settled = await settleBuildCredits(log.buildId)
+  const creditNote =
+    settled.used > 0
+      ? ` Used ${settled.used} credit${settled.used === 1 ? "" : "s"}${settled.refunded > 0 ? ` (returned ${settled.refunded} unused)` : ""}.`
+      : settled.refunded > 0
+        ? ` I returned the ${settled.refunded} credits for what didn't finish.`
+        : ""
+  log.emit({ type: "credits", used: settled.used, reserved: settled.reserved, refunded: settled.refunded })
 
   const names = (list: Screen[]) => list.map((row) => row.name).join(", ")
   const content =
     failed.length === 0
       ? changes
-        ? `${changesSummary(changes)}${linked ? backendNote : ""}`
-        : `${plan.appName} is ready! I built all ${built.length} screens: ${names(built)}.\n\nTap through the app in the preview, and try other looks from the Theme menu at the top of the canvas.${backendNote}`
+        ? `${changesSummary(changes)}${linked ? backendNote : ""}${creditNote}`
+        : `${plan.appName} is ready! I built all ${built.length} screens: ${names(built)}.${creditNote}\n\nTap through the app in the preview, and try other looks from the Theme menu at the top of the canvas.${backendNote}`
       : built.length === 0
-        ? `I couldn't build the screens this time.${refundNote} Use Retry on a screen in the canvas and I'll try that one again.`
-        : `I built ${built.length} of ${rows.length} screens. ${names(failed)} didn't come out right.${refundNote} Use Retry on ${failed.length === 1 ? "that screen" : "a failed screen"} in the canvas and I'll rebuild it, keeping the finished screens.`
+        ? `I couldn't build the screens this time.${creditNote} Use Retry on a screen in the canvas and I'll try that one again.`
+        : `I built ${built.length} of ${rows.length} screens. ${names(failed)} didn't come out right.${creditNote} Use Retry on ${failed.length === 1 ? "that screen" : "a failed screen"} in the canvas and I'll rebuild it, keeping the finished screens.`
 
   const saved = await db.transaction(async (tx) => {
     // Everything asked for so far is done. This message says what was, so later requests can still refer to it.

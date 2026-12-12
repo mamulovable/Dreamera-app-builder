@@ -56,6 +56,7 @@ export async function recordBuilderCall(entry: {
     await db.insert(builderCalls).values({
       userId,
       projectId,
+      buildId: scope?.buildId ?? null,
       userEmail,
       projectTitle,
       kind,

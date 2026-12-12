@@ -549,6 +549,8 @@ export const builderCalls = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     userId: integer("user_id").references(() => users.id, { onDelete: "set null" }),
     projectId: uuid("project_id").references(() => projects.id, { onDelete: "set null" }),
+    /** Set when the call ran inside a build, so usage can settle that build's credits. */
+    buildId: uuid("build_id"),
     userEmail: text("user_email").notNull(),
     projectTitle: text("project_title").notNull(),
     /** planner, screen, component, foundation, data, or page. */
@@ -568,6 +570,7 @@ export const builderCalls = pgTable(
   (table) => [
     index("builder_calls_created_at_idx").on(table.createdAt),
     index("builder_calls_project_id_idx").on(table.projectId),
+    index("builder_calls_build_id_idx").on(table.buildId),
   ]
 );
 

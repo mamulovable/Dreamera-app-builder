@@ -2,17 +2,109 @@
 
 import type { AppPlan } from "@/lib/agent-protocol"
 
-export const PLAN_IDS = ["free", "pro"] as const
+export const PLAN_IDS = ["free", "starter", "builder", "pro"] as const
 export type PlanId = (typeof PLAN_IDS)[number]
 
-/** One-time and never expire. */
-export const FREE_SIGNUP_CREDITS = 100
-/** Replaces what's left of the last month's at each renewal. */
-export const PRO_MONTHLY_CREDITS = 1000
+export const PAID_PLAN_IDS = ["starter", "builder", "pro"] as const
+export type PaidPlanId = (typeof PAID_PLAN_IDS)[number]
 
-// A small app is 4 screens, so 40 credits. Free's 100 is then about 2 apps and 4 edits, and Pro's 1,000 about 25 apps or 200 edits.
-export const SCREEN_CREDITS = 10
-export const EDIT_CREDITS = 5
+export function isPaidPlan(plan: PlanId): plan is PaidPlanId {
+  return plan !== "free"
+}
+
+export function isPlanId(value: unknown): value is PlanId {
+  return typeof value === "string" && (PLAN_IDS as readonly string[]).includes(value)
+}
+
+export function isPaidPlanId(value: unknown): value is PaidPlanId {
+  return typeof value === "string" && (PAID_PLAN_IDS as readonly string[]).includes(value)
+}
+
+/**
+ * Credit economics (Nigeria-first, Tensor-style ladder):
+ * - 1 credit ≈ ₦200 of billed app value (~$0.13 at ₦1,500/$).
+ * - App value is 2× provider LLM cost.
+ * - Paid plans are priced monthly in NGN; usage credits refill every UTC week.
+ * - Builds reserve a screen/edit floor, then settle to token-based actual.
+ */
+export const NGN_PER_USD = 1500
+export const CREDIT_NGN_VALUE = 200
+export const CREDIT_USD_VALUE = CREDIT_NGN_VALUE / NGN_PER_USD
+export const CREDIT_COST_MARKUP = 2
+
+/** Welcome credits on signup (never expire). Daily free drip tops this up. */
+export const FREE_SIGNUP_CREDITS = 20
+/** Free plan: credits granted once per UTC day into the permanent pool. */
+export const FREE_DAILY_CREDITS = 5
+/** Cap on daily free grants in a UTC calendar month. */
+export const FREE_DAILY_MONTHLY_CAP = 30
+
+/**
+ * Weekly credit refill for each paid plan (Tensor-style).
+ * Unused credits roll within the billing month (capped at ~4 weeks).
+ */
+export const PLAN_WEEKLY_CREDITS: Record<PaidPlanId, number> = {
+  starter: 8,
+  builder: 20,
+  pro: 40,
+}
+
+/** Monthly subscription price in naira. */
+export const PLAN_PRICE_NGN: Record<PaidPlanId, number> = {
+  starter: 2_000,
+  builder: 5_000,
+  pro: 10_000,
+}
+
+/**
+ * One-time Starter launch pack: pay once, Starter access for 90 days, no auto-renew.
+ * Metadata key on Bachs checkout: pack=starter-3mo.
+ */
+export const STARTER_PACK_PRICE_NGN = 3_999
+export const STARTER_PACK_DAYS = 90
+export const STARTER_PACK_ID = "starter-3mo" as const
+
+export function starterPackPriceLabel() {
+  return process.env.NEXT_PUBLIC_STARTER_PACK_PRICE_LABEL?.trim() || formatNgnPrice(STARTER_PACK_PRICE_NGN)
+}
+
+export function weeklyCreditsFor(plan: PlanId) {
+  return isPaidPlan(plan) ? PLAN_WEEKLY_CREDITS[plan] : 0
+}
+
+/** About four weekly refills — for marketing copy only. */
+export function approxMonthlyCredits(plan: PlanId) {
+  return weeklyCreditsFor(plan) * 4
+}
+
+export function formatNgnPrice(amount: number) {
+  return `₦${amount.toLocaleString("en-NG")}`
+}
+
+export function planPriceLabel(plan: PaidPlanId) {
+  const fromEnv =
+    plan === "starter"
+      ? process.env.NEXT_PUBLIC_STARTER_PRICE_LABEL
+      : plan === "builder"
+        ? process.env.NEXT_PUBLIC_BUILDER_PRICE_LABEL
+        : process.env.NEXT_PUBLIC_PRO_PRICE_LABEL
+  return fromEnv?.trim() || formatNgnPrice(PLAN_PRICE_NGN[plan])
+}
+
+/** @deprecated Prefer planPriceLabel("pro"). Kept so older imports keep working. */
+export const PRO_PRICE_LABEL = process.env.NEXT_PUBLIC_PRO_PRICE_LABEL || formatNgnPrice(PLAN_PRICE_NGN.pro)
+
+/** @deprecated Prefer approxMonthlyCredits("pro") / weeklyCreditsFor. */
+export const PRO_MONTHLY_CREDITS = PLAN_WEEKLY_CREDITS.pro * 4
+
+/**
+ * Prepaid floor per unfinished screen. Final charge settles up from token usage.
+ */
+export const SCREEN_CREDITS = 2
+/** Prepaid floor for one chat-driven edit round (plus new screens if any). */
+export const EDIT_CREDITS = 1
+/** One Plan or Build mode planner message (Chat mode is free). */
+export const PLAN_TURN_CREDITS = 1
 export const IMAGE_CREDITS = 1
 export const SMALL_APP_CREDITS = 4 * SCREEN_CREDITS
 
@@ -27,13 +119,39 @@ export const AI_VISION_CREDITS = 2
 /** How many AI credits one app can spend in a UTC day, so a published app can't empty the account. */
 export const AI_DAILY_CREDIT_CAP = 200
 
-export const PLANS: Record<PlanId, { name: string; maxProjects: number | null; maxScreens: number; nativePublish: boolean }> = {
-  free: { name: "Free", maxProjects: 2, maxScreens: 5, nativePublish: false },
-  pro: { name: "Pro", maxProjects: null, maxScreens: 10, nativePublish: true },
+export const PLANS: Record<
+  PlanId,
+  { name: string; maxProjects: number | null; maxScreens: number; nativePublish: boolean; tagline: string }
+> = {
+  free: {
+    name: "Free",
+    maxProjects: 2,
+    maxScreens: 3,
+    nativePublish: false,
+    tagline: "Try Dreamera on real ideas.",
+  },
+  starter: {
+    name: "Starter",
+    maxProjects: 3,
+    maxScreens: 5,
+    nativePublish: false,
+    tagline: "For trying Dreamera on real work.",
+  },
+  builder: {
+    name: "Builder",
+    maxProjects: null,
+    maxScreens: 8,
+    nativePublish: false,
+    tagline: "For building most days.",
+  },
+  pro: {
+    name: "Pro",
+    maxProjects: null,
+    maxScreens: 10,
+    nativePublish: true,
+    tagline: "For shipping every day.",
+  },
 }
-
-/** Shown on the pricing page. Keep it the same as the Bachs Pro product. */
-export const PRO_PRICE_LABEL = process.env.NEXT_PUBLIC_PRO_PRICE_LABEL || "$20"
 
 /** A limit the person ran into, which an upgrade prompt explains. API errors carry it as `code`. */
 export const UPGRADE_REASONS = ["projects", "screens", "credits", "native-publish"] as const
@@ -43,14 +161,55 @@ export function isUpgradeReason(value: unknown): value is UpgradeReason {
   return UPGRADE_REASONS.includes(value as UpgradeReason)
 }
 
-export const CREDIT_REASONS = ["build", "edit", "image", "ai", "refund", "renewal", "plan-ended", "admin"] as const
+/** Cheapest paid plan that unlocks native publish — used in upgrade copy. */
+export function planForNativePublish(): PaidPlanId {
+  return "pro"
+}
+
+/** Next paid plan above `plan`, or pro when already on top. */
+export function suggestedUpgradePlan(plan: PlanId): PaidPlanId {
+  if (plan === "free") return "starter"
+  if (plan === "starter") return "builder"
+  return "pro"
+}
+
+export const CREDIT_REASONS = [
+  "build",
+  "edit",
+  "image",
+  "ai",
+  "refund",
+  "renewal",
+  "plan-ended",
+  "admin",
+  "plan",
+  "settle",
+  "daily",
+  "weekly",
+] as const
 export type CreditReason = (typeof CREDIT_REASONS)[number]
 
 /**
- * What a build of `plan` costs: each screen with no code yet, and the round of changes if it's one.
- * What a failed build didn't finish is refunded by this same sum, and trying again charges it again.
+ * Prepaid reserve for a build of `plan`: each screen with no code yet, and the
+ * edit round fee if it's one. After the build, usage settles to token cost.
  */
 export function buildCost(plan: Pick<AppPlan, "screens" | "pendingChanges">, rows: { slug: string; code: string | null }[]) {
   const unbuilt = plan.screens.filter((screen) => !rows.some((row) => row.slug === screen.id && row.code)).length
   return unbuilt * SCREEN_CREDITS + (plan.pendingChanges ? EDIT_CREDITS : 0)
+}
+
+/** Provider USD → user credits at the published markup and credit face value. */
+export function creditsFromProviderUsd(providerUsd: number) {
+  if (!(providerUsd > 0)) return 0
+  return Math.max(1, Math.ceil((providerUsd * CREDIT_COST_MARKUP) / CREDIT_USD_VALUE))
+}
+
+/** ISO week key in UTC, e.g. 2026-W15. */
+export function utcWeekKey(date = new Date()) {
+  const utc = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()))
+  // Thursday in current week decides the year.
+  utc.setUTCDate(utc.getUTCDate() + 4 - (utc.getUTCDay() || 7))
+  const yearStart = new Date(Date.UTC(utc.getUTCFullYear(), 0, 1))
+  const week = Math.ceil(((utc.getTime() - yearStart.getTime()) / 86_400_000 + 1) / 7)
+  return `${utc.getUTCFullYear()}-W${String(week).padStart(2, "0")}`
 }

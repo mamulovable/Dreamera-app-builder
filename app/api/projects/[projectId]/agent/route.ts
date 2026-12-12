@@ -4,7 +4,7 @@ import { and, desc, eq } from "drizzle-orm"
 import { db, messages, projectAssets, projects, screens, type Project } from "@/db"
 import {
   messageWithAssetsAndElement,
-  messageWithElement,
+  parseMessageContent,
   type AgentEvent,
   type AgentRequest,
   type ElementContext,
@@ -14,7 +14,17 @@ import { activeBuild, followBuild, startBuild } from "@/lib/agent/builds"
 import { applyAppChanges } from "@/lib/agent/changes"
 import { runPlannerTurn } from "@/lib/agent/planner"
 import { getRun, startRun, type ProjectRun } from "@/lib/agent/runs"
-import { assertCanUseAgent, chargeForBuild, chargeForScreenRetry, PlanLimitError, planLimitResponse, refundCharge, type BuildCharge } from "@/lib/billing/credits"
+import {
+  assertCanUseAgent,
+  chargeForBuild,
+  chargeForPlanTurn,
+  chargeForScreenRetry,
+  ensureDailyCredits,
+  PlanLimitError,
+  planLimitResponse,
+  refundCharge,
+  type BuildCharge,
+} from "@/lib/billing/credits"
 import { isAgentMode, isHtmlWebsite, MAX_PROMPT_LENGTH, type AgentMode } from "@/lib/projects"
 import { originFromRequest } from "@/lib/jobs"
 import { getCurrentUser, type SessionUser } from "@/lib/session"
@@ -67,9 +77,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
     if (!content) return error("Write a message first.", 400)
     if (content.length > MAX_PROMPT_LENGTH) return error(`Keep your message under ${MAX_PROMPT_LENGTH} characters.`, 400)
     const mode: AgentMode = isAgentMode(body.mode) ? body.mode : "build"
+    const dailyGranted = await ensureDailyCredits(user.id, user.plan).catch(() => 0)
+    const creditsLeft = user.credits + dailyGranted
     if (mode !== "chat") {
       try {
-        assertCanUseAgent(user.credits)
+        assertCanUseAgent(creditsLeft)
       } catch (cause) {
         if (cause instanceof PlanLimitError) return planLimitResponse(cause)
         throw cause
@@ -79,7 +91,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
     const assets = readAssetsContext(body.assets)
     const formatted = messageWithAssetsAndElement(content, element, assets, mode)
     await db.insert(messages).values({ projectId: project.id, role: "user", content: formatted })
-    return streamRun(startRun(project.id, (run) => respond(run, project, user, origin)), request)
+    return streamRun(
+      startRun(project.id, (run) => respond(run, project, { ...user, credits: creditsLeft }, origin, mode)),
+      request
+    )
   }
 
   if (body.action === "confirm") {
@@ -87,6 +102,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
     if (!plan || (project.status !== "planning" && project.status !== "failed")) {
       return error("There's no plan waiting for confirmation.", 409)
     }
+    await ensureDailyCredits(user.id, user.plan).catch(() => 0)
     let charge: BuildCharge
     try {
       charge = await chargeForBuild(project, plan, user.plan)
@@ -140,13 +156,18 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
     return streamBuild(started.id, request)
   }
   const [last] = await db
-    .select({ role: messages.role })
+    .select({ role: messages.role, content: messages.content })
     .from(messages)
     .where(and(eq(messages.projectId, project.id), eq(messages.archived, false)))
     .orderBy(desc(messages.createdAt))
     .limit(1)
   if (last?.role === "user") {
-    return streamRun(startRun(project.id, (run) => respond(run, project, user, origin)), request)
+    const mode = parseMessageContent(last.content).mode
+    const dailyGranted = await ensureDailyCredits(user.id, user.plan).catch(() => 0)
+    return streamRun(
+      startRun(project.id, (run) => respond(run, project, { ...user, credits: user.credits + dailyGranted }, origin, mode)),
+      request
+    )
   }
   return streamEvents([{ type: "done" }])
 }
@@ -174,7 +195,13 @@ function readAssetsContext(value: unknown): MessageAsset[] {
 }
 
 /** One planner turn, then the build if the person confirmed the plan or asked to change the built app. */
-async function respond(run: ProjectRun, project: Project, user: SessionUser, origin: string | null) {
+async function respond(
+  run: ProjectRun,
+  project: Project,
+  user: SessionUser,
+  origin: string | null,
+  mode: AgentMode = "build"
+) {
   const assetRows = await db
     .select({ fileName: projectAssets.fileName, storageKey: projectAssets.storageKey })
     .from(projectAssets)
@@ -185,9 +212,24 @@ async function respond(run: ProjectRun, project: Project, user: SessionUser, ori
       url: await getObjectUrl(asset.storageKey).catch(() => null),
     }))
   )
+
+  let creditsLeft = user.credits
+  if (mode !== "chat") {
+    try {
+      const planCharge = await chargeForPlanTurn(project)
+      creditsLeft -= planCharge.credits
+      run.emit({ type: "credits", used: planCharge.credits })
+    } catch (cause) {
+      if (!(cause instanceof PlanLimitError)) throw cause
+      run.emit({ type: "upgrade", reason: cause.reason })
+      run.emit({ type: "error", message: cause.message })
+      return
+    }
+  }
+
   const { confirmed, plan, changes } = await runPlannerTurn(run, project, assets, {
     plan: user.plan,
-    credits: user.credits,
+    credits: creditsLeft,
   })
   if (!changes && (!confirmed || !plan)) return
 

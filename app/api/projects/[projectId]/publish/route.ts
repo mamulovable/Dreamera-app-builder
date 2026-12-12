@@ -45,7 +45,9 @@ export async function GET(request: Request, context: Context) {
 export async function POST(request: Request, context: Context) {
   const owned = await ownedProject(context)
   if (owned.failure) return owned.failure
-  if (!PLANS[owned.user.plan].nativePublish) return error("Exporting for iOS and Android is part of Pro. On Free, you can publish as a website.", 403, "native-publish")
+  if (!PLANS[owned.user.plan].nativePublish) {
+    return error("Exporting for iOS and Android is part of Pro. On lower plans, you can publish as a website.", 403, "native-publish")
+  }
 
   const body = (await request.json().catch(() => null)) as { format?: unknown; version?: unknown } | null
   if (!APP_BUILD_FORMATS.includes(body?.format as AppBuildFormat)) return error("Choose a file type to export.", 400)

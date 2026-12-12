@@ -297,7 +297,7 @@ function AppStoresLocked({ onUpgrade }: { onUpgrade: () => void }) {
         <div className="min-w-0">
           <p className="text-sm font-medium">Export for iOS and Android with Pro</p>
           <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
-            Build .aab, .apk, and .ipa files for Google Play and the App Store. On Free, you can publish your app from the Web tab.
+            Build .aab, .apk, and .ipa files for Google Play and the App Store. On lower plans, you can publish from the Web tab.
           </p>
         </div>
       </div>

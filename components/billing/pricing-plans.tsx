@@ -7,12 +7,18 @@ import { CheckIcon, Loader2Icon, MinusIcon, SparklesIcon } from "lucide-react"
 
 import { useAuth } from "@/lib/auth-client"
 import {
-  EDIT_CREDITS,
+  FREE_DAILY_CREDITS,
+  FREE_DAILY_MONTHLY_CAP,
   FREE_SIGNUP_CREDITS,
+  PAID_PLAN_IDS,
   PLANS,
-  PRO_MONTHLY_CREDITS,
-  PRO_PRICE_LABEL,
-  SMALL_APP_CREDITS,
+  STARTER_PACK_DAYS,
+  STARTER_PACK_ID,
+  approxMonthlyCredits,
+  isPaidPlan,
+  planPriceLabel,
+  starterPackPriceLabel,
+  weeklyCreditsFor,
   type PlanId,
 } from "@/lib/plans"
 import { cn } from "@/lib/utils"
@@ -31,22 +37,31 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { useBillingRedirect } from "@/components/billing/upgrade-dialog"
 import { useSignInDialog } from "@/components/home/sign-in-dialog"
 
-const FEATURES: { label: string; free: string | boolean; pro: string | boolean }[] = [
-  {
-    label: "Credits",
-    free: `${FREE_SIGNUP_CREDITS} one-time credits that never expire`,
-    pro: `${PRO_MONTHLY_CREDITS.toLocaleString()} credits every month. Unused ones expire at renewal`,
-  },
-  {
-    label: "What they build",
-    free: `About ${Math.floor((FREE_SIGNUP_CREDITS - 4 * EDIT_CREDITS) / SMALL_APP_CREDITS)} small apps and 4 edits`,
-    pro: `About ${PRO_MONTHLY_CREDITS / SMALL_APP_CREDITS} small apps or ${PRO_MONTHLY_CREDITS / EDIT_CREDITS} edits`,
-  },
-  { label: "Projects", free: `${PLANS.free.maxProjects} projects`, pro: "Unlimited projects" },
-  { label: "Screens", free: `Up to ${PLANS.free.maxScreens} screens per project`, pro: `Up to ${PLANS.pro.maxScreens} screens per project` },
-  { label: "Web", free: "Publish as a website", pro: "Publish as a website" },
-  { label: "App stores", free: false, pro: "Export for iOS and Android" },
-]
+function planFeatures(plan: PlanId): (string | false)[] {
+  if (plan === "free") {
+    return [
+      `${FREE_SIGNUP_CREDITS} welcome + ${FREE_DAILY_CREDITS}/day (up to ${FREE_DAILY_MONTHLY_CAP}/mo)`,
+      "Usage settles to real build work",
+      `${PLANS.free.maxProjects} projects`,
+      `Up to ${PLANS.free.maxScreens} screens per project`,
+      "Publish as a website",
+      false,
+    ]
+  }
+  const weekly = weeklyCreditsFor(plan)
+  return [
+    `${weekly} credits every week (~${approxMonthlyCredits(plan)}/mo)`,
+    plan === "starter"
+      ? "Pay once for 3 months — no auto-renew"
+      : plan === "builder"
+        ? "2× the usage of Starter"
+        : "About 6× Starter usage",
+    PLANS[plan].maxProjects === null ? "Unlimited projects" : `${PLANS[plan].maxProjects} projects`,
+    `Up to ${PLANS[plan].maxScreens} screens per project`,
+    "Publish as a website",
+    PLANS[plan].nativePublish ? "Export for iOS and Android" : false,
+  ]
+}
 
 /** `checkout` is set when the browser has just come back from Bachs. `reference` is that checkout. */
 export function PricingPlans({ checkout, reference, canceled }: { checkout: boolean; reference: string | null; canceled: boolean }) {
@@ -59,13 +74,11 @@ export function PricingPlans({ checkout, reference, canceled }: { checkout: bool
   const [confirmDowngrade, setConfirmDowngrade] = React.useState(false)
   const [paymentFailed, setPaymentFailed] = React.useState(false)
 
-  const isPro = user?.plan === "pro"
+  const paid = user ? isPaidPlan(user.plan) : false
 
-  // Bachs tells us by webhook, which can land a moment after the browser is back.
-  // Reading the checkout from Bachs covers the case where the webhook has not arrived yet.
   React.useEffect(() => {
     if (!waitingForPayment) return
-    if (isPro) return setWaitingForPayment(false)
+    if (paid) return setWaitingForPayment(false)
     let stopped = false
     const tick = async () => {
       if (reference) {
@@ -93,7 +106,7 @@ export function PricingPlans({ checkout, reference, canceled }: { checkout: bool
       clearInterval(timer)
       clearTimeout(giveUp)
     }
-  }, [isPro, reference, refresh, waitingForPayment])
+  }, [paid, reference, refresh, waitingForPayment])
 
   async function change(action: "downgrade" | "keep-pro") {
     setChanging(true)
@@ -119,28 +132,29 @@ export function PricingPlans({ checkout, reference, canceled }: { checkout: bool
 
   const endsOn = user?.currentPeriodEnd ? format(new Date(user.currentPeriodEnd), "MMMM d, yyyy") : null
   const error = redirectError ?? changeError
+  const currentName = user ? PLANS[user.plan].name : null
 
   return (
     <div className="space-y-6">
-      {checkout && (waitingForPayment || isPro) && (
+      {checkout && (waitingForPayment || paid) && (
         <p role="status" className="mx-auto flex w-fit items-center gap-2 rounded-full bg-brand/10 px-4 py-2 text-sm font-medium text-brand-dark">
-          {isPro ? <CheckIcon className="size-4" /> : <Loader2Icon className="size-4 animate-spin" />}
-          {isPro ? "Welcome to Pro! Your credits are ready." : "Confirming your payment…"}
+          {paid ? <CheckIcon className="size-4" /> : <Loader2Icon className="size-4 animate-spin" />}
+          {paid ? `Welcome to ${currentName}! Your weekly credits are ready.` : "Confirming your payment…"}
         </p>
       )}
-      {checkout && !waitingForPayment && !isPro && !isPending && (
+      {checkout && !waitingForPayment && !paid && !isPending && (
         <p role="status" className="mx-auto w-fit rounded-full bg-amber-500/10 px-4 py-2 text-sm font-medium text-amber-800">
-          Your payment is still being confirmed. This page will show Pro once it's through, so check back in a minute.
+          Your payment is still being confirmed. This page will update once it&apos;s through.
         </p>
       )}
       {paymentFailed && (
         <p role="alert" className="mx-auto w-fit rounded-full bg-destructive/10 px-4 py-2 text-sm text-destructive">
-          The payment didn't go through. You can try the upgrade again.
+          The payment didn&apos;t go through. You can try again.
         </p>
       )}
       {canceled && !checkout && !paymentFailed && (
         <p role="status" className="mx-auto w-fit rounded-full bg-muted px-4 py-2 text-sm text-muted-foreground">
-          The payment was canceled. You can upgrade whenever you're ready.
+          The payment was canceled. You can upgrade whenever you&apos;re ready.
         </p>
       )}
       {error && (
@@ -149,12 +163,16 @@ export function PricingPlans({ checkout, reference, canceled }: { checkout: bool
         </p>
       )}
 
-      <div className="mx-auto grid max-w-4xl items-stretch gap-5 md:grid-cols-2">
+      <p className="text-center text-sm text-muted-foreground">
+        Start with the Starter launch pack ({starterPackPriceLabel()} for {STARTER_PACK_DAYS} days, pay once). Monthly plans refill
+        credits every week — unused credits roll until month end.
+      </p>
+
+      <div className="mx-auto grid max-w-6xl items-stretch gap-5 sm:grid-cols-2 xl:grid-cols-4">
         <PlanCard
           plan="free"
-          current={!isPending && !!user && !isPro}
-          tagline="Start with a dream and build your first apps."
-          price="$0"
+          current={!isPending && !!user && !paid}
+          price="₦0"
           period="forever"
           action={
             isPending ? (
@@ -163,7 +181,7 @@ export function PricingPlans({ checkout, reference, canceled }: { checkout: bool
               <Button variant="outline" className="h-11 w-full rounded-full" onClick={() => openSignIn("sign-up")}>
                 Get started free
               </Button>
-            ) : !isPro ? (
+            ) : !paid ? (
               <Button variant="outline" className="h-11 w-full rounded-full" render={<Link href="/" />} nativeButton={false}>
                 Build an app
               </Button>
@@ -177,48 +195,110 @@ export function PricingPlans({ checkout, reference, canceled }: { checkout: bool
           }
         />
 
-        <PlanCard
-          plan="pro"
-          featured
-          current={isPro}
-          tagline="For people shipping apps every month."
-          price={PRO_PRICE_LABEL}
-          period="per month"
-          action={
-            isPending ? (
-              <Skeleton className="h-11 rounded-full" />
-            ) : !user ? (
-              <Button className="h-11 w-full rounded-full bg-white text-brand-dark hover:bg-white/90" onClick={() => openSignIn("sign-up")}>
-                <SparklesIcon />
-                Sign up to join Pro
-              </Button>
-            ) : !isPro ? (
-              <Button className="h-11 w-full rounded-full bg-white text-brand-dark hover:bg-white/90" disabled={pending} onClick={() => void redirect("upgrade")}>
-                {pending ? <Loader2Icon className="animate-spin" /> : <SparklesIcon />}
-                Upgrade to Pro
-              </Button>
-            ) : (
-              <div className="space-y-2">
-                {user.cancelAtPeriodEnd ? (
-                  <Button className="h-11 w-full rounded-full bg-white text-brand-dark hover:bg-white/90" disabled={changing} onClick={() => void change("keep-pro")}>
-                    {changing && <Loader2Icon className="animate-spin" />}
-                    Keep Pro
+        {PAID_PLAN_IDS.map((plan) => {
+          const featured = plan === "starter"
+          const isCurrent = user?.plan === plan
+          const packPrice = starterPackPriceLabel()
+          return (
+            <PlanCard
+              key={plan}
+              plan={plan}
+              featured={featured}
+              current={isCurrent}
+              price={plan === "starter" ? packPrice : planPriceLabel(plan)}
+              period={plan === "starter" ? "for 3 months" : "per month"}
+              badge={plan === "starter" ? "Launch offer" : undefined}
+              action={
+                isPending ? (
+                  <Skeleton className="h-11 rounded-full" />
+                ) : !user ? (
+                  <div className="space-y-2">
+                    <Button
+                      className={cn("h-11 w-full rounded-full", featured ? "bg-white text-brand-dark hover:bg-white/90" : "bg-brand text-white hover:opacity-95")}
+                      onClick={() => openSignIn("sign-up")}
+                    >
+                      <SparklesIcon />
+                      {plan === "starter" ? "Grab the launch pack" : `Sign up for ${PLANS[plan].name}`}
+                    </Button>
+                    {plan === "starter" && (
+                      <p className={cn("text-center text-xs", featured ? "text-white/80" : "text-muted-foreground")}>
+                        Pay once · no auto-renew · or {planPriceLabel("starter")}/mo
+                      </p>
+                    )}
+                  </div>
+                ) : isCurrent ? (
+                  <div className="space-y-2">
+                    {user.cancelAtPeriodEnd ? (
+                      <Button
+                        className={cn("h-11 w-full rounded-full", featured ? "bg-white text-brand-dark hover:bg-white/90" : "bg-brand text-white hover:opacity-95")}
+                        disabled={changing}
+                        onClick={() => void change("keep-pro")}
+                      >
+                        {changing && <Loader2Icon className="animate-spin" />}
+                        Keep {PLANS[plan].name}
+                      </Button>
+                    ) : (
+                      <Button
+                        className={cn("h-11 w-full rounded-full", featured ? "bg-white text-brand-dark hover:bg-white/90" : "bg-brand text-white hover:opacity-95")}
+                        disabled={pending}
+                        onClick={() => void redirect("manage")}
+                      >
+                        {pending ? <Loader2Icon className="animate-spin" /> : <SparklesIcon />}
+                        Manage billing
+                      </Button>
+                    )}
+                    {endsOn && (
+                      <p className={cn("text-center text-xs", featured ? "text-white/80" : "text-muted-foreground")}>
+                        {user.cancelAtPeriodEnd ? `Ends on ${endsOn}` : `Paid through ${endsOn}`}
+                      </p>
+                    )}
+                  </div>
+                ) : paid ? (
+                  <Button
+                    variant={featured ? "secondary" : "outline"}
+                    className={cn("h-11 w-full rounded-full", featured && "bg-white/15 text-white hover:bg-white/25")}
+                    disabled={pending}
+                    onClick={() => void redirect("manage")}
+                  >
+                    {pending ? <Loader2Icon className="animate-spin" /> : null}
+                    Change plan
                   </Button>
+                ) : plan === "starter" ? (
+                  <div className="space-y-2">
+                    <Button
+                      className={cn("h-11 w-full rounded-full", featured ? "bg-white text-brand-dark hover:bg-white/90" : "bg-brand text-white hover:opacity-95")}
+                      disabled={pending}
+                      onClick={() => void redirect("upgrade", "starter", { pack: STARTER_PACK_ID })}
+                    >
+                      {pending ? <Loader2Icon className="animate-spin" /> : <SparklesIcon />}
+                      Get launch pack — {packPrice}
+                    </Button>
+                    <Button
+                      variant={featured ? "secondary" : "ghost"}
+                      className={cn(
+                        "h-9 w-full rounded-full text-xs",
+                        featured ? "bg-white/15 text-white hover:bg-white/25" : "text-muted-foreground"
+                      )}
+                      disabled={pending}
+                      onClick={() => void redirect("upgrade", "starter")}
+                    >
+                      Or {planPriceLabel("starter")}/month
+                    </Button>
+                  </div>
                 ) : (
-                  <Button className="h-11 w-full rounded-full bg-white text-brand-dark hover:bg-white/90" disabled={pending} onClick={() => void redirect("manage")}>
+                  <Button
+                    className={cn("h-11 w-full rounded-full", featured ? "bg-white text-brand-dark hover:bg-white/90" : "bg-brand text-white hover:opacity-95")}
+                    disabled={pending}
+                    onClick={() => void redirect("upgrade", plan)}
+                  >
                     {pending ? <Loader2Icon className="animate-spin" /> : <SparklesIcon />}
-                    Manage billing
+                    Upgrade to {PLANS[plan].name}
                   </Button>
-                )}
-                {endsOn && (
-                  <p className="text-center text-xs text-white/80">
-                    {user.cancelAtPeriodEnd ? `Pro ends on ${endsOn}` : `Paid through ${endsOn}`}
-                  </p>
-                )}
-              </div>
-            )
-          }
-        />
+                )
+              }
+            />
+          )
+        })}
       </div>
 
       <AlertDialog open={confirmDowngrade} onOpenChange={setConfirmDowngrade}>
@@ -226,11 +306,11 @@ export function PricingPlans({ checkout, reference, canceled }: { checkout: bool
           <AlertDialogHeader>
             <AlertDialogTitle>Downgrade to Free?</AlertDialogTitle>
             <AlertDialogDescription>
-              You'll keep Pro until {endsOn ?? "the end of this billing period"}, and won't be charged again. Then your monthly credits end, and you can't export for iOS or Android, or start new projects beyond {PLANS.free.maxProjects}. The projects you've already made stay yours.
+              You&apos;ll keep {currentName} until {endsOn ?? "the end of this billing period"}, and won&apos;t be charged again. Then weekly credits end, and you can&apos;t export for iOS or Android, or start new projects beyond {PLANS.free.maxProjects}. The projects you&apos;ve already made stay yours.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel className="rounded-full">Keep Pro</AlertDialogCancel>
+            <AlertDialogCancel className="rounded-full">Keep plan</AlertDialogCancel>
             <AlertDialogAction
               className="rounded-full"
               disabled={changing}
@@ -253,24 +333,25 @@ function PlanCard({
   plan,
   featured = false,
   current,
-  tagline,
   price,
   period,
+  badge,
   action,
 }: {
   plan: PlanId
   featured?: boolean
   current: boolean
-  tagline: string
   price: string
   period: string
+  badge?: string
   action: React.ReactNode
 }) {
+  const features = planFeatures(plan)
   return (
     <section
       aria-label={`${PLANS[plan].name} plan`}
       className={cn(
-        "relative flex flex-col gap-6 rounded-[2rem] p-7",
+        "relative flex flex-col gap-6 rounded-[2rem] p-6",
         featured
           ? "bg-brand text-white shadow-xl shadow-brand/30"
           : "border border-border/60 bg-card/70 shadow-[0_8px_32px_-12px_rgba(76,29,149,0.15)] backdrop-blur-xl"
@@ -279,13 +360,21 @@ function PlanCard({
       <div>
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-lg font-semibold tracking-tight">{PLANS[plan].name}</h2>
-          {current && (
-            <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-medium", featured ? "bg-white/20" : "bg-brand/10 text-brand-dark")}>Current plan</span>
+          {badge ? (
+            <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-medium", featured ? "bg-white/20" : "bg-brand/10 text-brand-dark")}>
+              {badge}
+            </span>
+          ) : featured ? (
+            <span className="rounded-full bg-white/20 px-2.5 py-0.5 text-xs font-medium">Recommended</span>
+          ) : null}
+          {current && !featured && !badge && (
+            <span className="rounded-full bg-brand/10 px-2.5 py-0.5 text-xs font-medium text-brand-dark">Current</span>
           )}
+          {current && (featured || badge) && <span className="rounded-full bg-white/20 px-2.5 py-0.5 text-xs font-medium">Current</span>}
         </div>
-        <p className={cn("mt-1 text-sm", featured ? "text-white/85" : "text-muted-foreground")}>{tagline}</p>
+        <p className={cn("mt-1 text-sm", featured ? "text-white/85" : "text-muted-foreground")}>{PLANS[plan].tagline}</p>
         <p className="mt-5 flex items-baseline gap-1.5">
-          <span className="text-5xl font-semibold tracking-tight">{price}</span>
+          <span className="text-4xl font-semibold tracking-tight">{price}</span>
           <span className={cn("text-sm", featured ? "text-white/80" : "text-muted-foreground")}>{period}</span>
         </p>
       </div>
@@ -293,22 +382,19 @@ function PlanCard({
       {action}
 
       <ul className="space-y-3">
-        {FEATURES.map((feature) => {
-          const value = feature[plan]
-          return (
-            <li key={feature.label} className={cn("flex gap-2.5 text-sm", !value && "text-muted-foreground")}>
-              <span
-                className={cn(
-                  "mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full",
-                  featured ? "bg-white/20" : value ? "bg-brand/10 text-brand-dark" : "bg-muted"
-                )}
-              >
-                {value ? <CheckIcon className="size-3" /> : <MinusIcon className="size-3" />}
-              </span>
-              {value || "No iOS or Android export"}
-            </li>
-          )
-        })}
+        {features.map((value, index) => (
+          <li key={`${plan}-${index}`} className={cn("flex gap-2.5 text-sm", !value && (featured ? "text-white/70" : "text-muted-foreground"))}>
+            <span
+              className={cn(
+                "mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full",
+                featured ? "bg-white/20" : value ? "bg-brand/10 text-brand-dark" : "bg-muted"
+              )}
+            >
+              {value ? <CheckIcon className="size-3" /> : <MinusIcon className="size-3" />}
+            </span>
+            {value || "No iOS or Android export"}
+          </li>
+        ))}
       </ul>
     </section>
   )

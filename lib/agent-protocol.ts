@@ -363,6 +363,8 @@ export type AgentEvent =
   | { type: "error"; message: string }
   /** The person hit a plan limit, so they're shown what upgrading gets them. */
   | { type: "upgrade"; reason: UpgradeReason }
+  /** Final credit usage for a planner turn or settled build. */
+  | { type: "credits"; used: number; reserved?: number; refunded?: number }
   | { type: "done" }
 
 /**
