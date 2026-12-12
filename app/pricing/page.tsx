@@ -54,7 +54,8 @@ const QUESTIONS = [
   },
   {
     question: "Can I publish on Free or Starter?",
-    answer: "Yes, as a website with its own address. Building .aab, .apk, and .ipa files for the app stores is part of Pro.",
+    answer:
+      "Every plan can publish as a website. Starter also exports Android .apk. Builder adds Google Play (.aab). Pro adds iOS .ipa for the App Store.",
   },
 ]
 

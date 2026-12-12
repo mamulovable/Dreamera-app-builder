@@ -11,6 +11,7 @@ import {
   STARTER_PACK_ID,
   approxMonthlyCredits,
   isPaidPlan,
+  nativePublishFeature,
   planPriceLabel,
   starterPackPriceLabel,
   suggestedUpgradePlan,
@@ -39,8 +40,13 @@ const REASONS: Record<UpgradeReason, { icon: LucideIcon; title: string; descript
   },
   "native-publish": {
     icon: SmartphoneIcon,
-    title: "Publish to the app stores with Pro",
-    description: () => "Exporting for iOS and Android is part of Pro. You can still publish as a website on lower plans.",
+    title: "Unlock this native export",
+    description: (next) =>
+      next === "starter"
+        ? "Starter exports Android .apk. Builder adds Google Play (.aab). Pro adds iOS. You can still publish as a website on Free."
+        : next === "builder"
+          ? "Builder exports Android .apk and .aab for Google Play. Pro adds iOS .ipa."
+          : "Pro exports Android and iOS builds for Google Play and the App Store.",
   },
 }
 
@@ -104,7 +110,7 @@ export function UpgradeDialogProvider({ children }: { children: React.ReactNode 
 function UpgradeDialog({ reason, open, onOpenChange }: { reason: UpgradeReason; open: boolean; onOpenChange: (open: boolean) => void }) {
   const { user } = useAuth()
   const { redirect, pending, error } = useBillingRedirect()
-  const nextPlan: PaidPlanId = reason === "native-publish" ? "pro" : suggestedUpgradePlan(user?.plan ?? "free")
+  const nextPlan: PaidPlanId = suggestedUpgradePlan(user?.plan ?? "free")
   const { icon: Icon, title, description } = REASONS[reason]
   const onTopTier = user && isPaidPlan(user.plan) && (user.plan === "pro" || (reason !== "native-publish" && user.plan === nextPlan))
 
@@ -135,7 +141,7 @@ function UpgradeDialog({ reason, open, onOpenChange }: { reason: UpgradeReason; 
     `${weeklyCreditsFor(nextPlan)} credits every week (~${approxMonthlyCredits(nextPlan)}/mo)`,
     PLANS[nextPlan].maxProjects === null ? "Unlimited projects" : `Up to ${PLANS[nextPlan].maxProjects} projects`,
     `Up to ${PLANS[nextPlan].maxScreens} screens per project`,
-    PLANS[nextPlan].nativePublish ? "Export for iOS and Android" : "Publish as a website",
+    nativePublishFeature(nextPlan) || "Publish as a website",
   ]
 
   return (
