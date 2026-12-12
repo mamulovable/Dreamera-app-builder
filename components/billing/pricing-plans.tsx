@@ -16,6 +16,7 @@ import {
   STARTER_PACK_ID,
   approxMonthlyCredits,
   isPaidPlan,
+  nativePublishFeature,
   planPriceLabel,
   starterPackPriceLabel,
   weeklyCreditsFor,
@@ -59,7 +60,7 @@ function planFeatures(plan: PlanId): (string | false)[] {
     PLANS[plan].maxProjects === null ? "Unlimited projects" : `${PLANS[plan].maxProjects} projects`,
     `Up to ${PLANS[plan].maxScreens} screens per project`,
     "Publish as a website",
-    PLANS[plan].nativePublish ? "Export for iOS and Android" : false,
+    nativePublishFeature(plan),
   ]
 }
 
@@ -306,7 +307,9 @@ export function PricingPlans({ checkout, reference, canceled }: { checkout: bool
           <AlertDialogHeader>
             <AlertDialogTitle>Downgrade to Free?</AlertDialogTitle>
             <AlertDialogDescription>
-              You&apos;ll keep {currentName} until {endsOn ?? "the end of this billing period"}, and won&apos;t be charged again. Then weekly credits end, and you can&apos;t export for iOS or Android, or start new projects beyond {PLANS.free.maxProjects}. The projects you&apos;ve already made stay yours.
+              You&apos;ll keep {currentName} until {endsOn ?? "the end of this billing period"}, and won&apos;t be charged again.
+              Then weekly credits and native exports end, and you can&apos;t start new projects beyond {PLANS.free.maxProjects}.
+              The projects you&apos;ve already made stay yours.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

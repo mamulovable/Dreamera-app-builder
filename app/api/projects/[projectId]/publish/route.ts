@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
 
-import { PLANS } from "@/lib/plans"
+import { PLANS, canPublishFormat, planForNativeFormat } from "@/lib/plans"
 import { PublishBlockedError, getPublishStatus, listBuilds, startBuild } from "@/lib/publish/builds"
 import { ExpoError } from "@/lib/publish/expo"
 import { APP_BUILD_FORMATS, VERSION_PATTERN, type AppBuildFormat } from "@/lib/publish-protocol"
@@ -45,17 +45,23 @@ export async function GET(request: Request, context: Context) {
 export async function POST(request: Request, context: Context) {
   const owned = await ownedProject(context)
   if (owned.failure) return owned.failure
-  if (!PLANS[owned.user.plan].nativePublish) {
-    return error("Exporting for iOS and Android is part of Pro. On lower plans, you can publish as a website.", 403, "native-publish")
-  }
-
   const body = (await request.json().catch(() => null)) as { format?: unknown; version?: unknown } | null
   if (!APP_BUILD_FORMATS.includes(body?.format as AppBuildFormat)) return error("Choose a file type to export.", 400)
+  const format = body?.format as AppBuildFormat
+  if (!canPublishFormat(owned.user.plan, format)) {
+    const needed = planForNativeFormat(format)
+    const label = format === "apk" ? "Android .apk" : format === "aab" ? "Android .aab (Google Play)" : "iOS .ipa"
+    return error(
+      `${label} export is part of ${PLANS[needed].name}. On your plan, you can still publish as a website.`,
+      403,
+      "native-publish"
+    )
+  }
   const version = typeof body?.version === "string" ? body.version.trim() : ""
   if (!VERSION_PATTERN.test(version)) return error("Enter the version as three numbers, like 1.0.0.", 400)
 
   try {
-    return NextResponse.json(await startBuild(owned.project, owned.user.id, body?.format as AppBuildFormat, version))
+    return NextResponse.json(await startBuild(owned.project, owned.user.id, format, version))
   } catch (cause) {
     if (cause instanceof PublishBlockedError) return error(cause.message, cause.status, cause.code)
     if (cause instanceof ExportUnavailableError) return error(cause.message, 409)
