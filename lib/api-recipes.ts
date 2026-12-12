@@ -51,15 +51,17 @@ Image-only models such as \`qwen/qwen-image-2.1-turbo\`, Seedream, Flux image mo
 - Always fetch_docs for the exact provider before wiring.
 
 ## General rules
+- Secrets are stored in the connected **Supabase** project (Powers → Supabase), not Dreamera Keys.
 - Before wiring an unfamiliar API, call \`fetch_docs\` on the provider's docs URL.
-- After the person saves a key, call \`update_app\` so screens actually use \`callExternalApi\` / \`generateOpenRouterImage\` — storing the key alone does nothing.
-- On failure, show \`error.message\` from the thrown Error (proxy messages are safe to show).
+- After the person saves a secret, call \`update_app\` so screens use \`callExternalApi\` / \`generateOpenRouterImage\` from \`@/lib/powers\` — storing the secret alone does nothing.
+- On failure, show \`error.message\` from the thrown Error (messages are safe to show).
 `
 
-export const API_RECIPES_BUILDER = `When calling third-party APIs through "@/lib/external":
+export const API_RECIPES_BUILDER = `When calling third-party APIs through "@/lib/powers" (or "@/lib/external"):
+- Secrets must already exist in Supabase (Powers → Supabase). callExternalApi hits dreamera-external on that project.
 - OpenWeather: query auth appid — GET https://api.openweathermap.org/data/2.5/weather?q=<city>&units=metric with auth { type: "query", name: "appid" }.
 - OpenRouter TEXT: bearer — POST https://openrouter.ai/api/v1/chat/completions with messages.
-- OpenRouter IMAGE (qwen/qwen-image-*, flux, seedream, etc.): NEVER use chat/completions. Import generateOpenRouterImage from "@/lib/external" and await generateOpenRouterImage({ prompt, model: "<exact-model-id>" }). Show the returned URI with Image source={{ uri }}. If you must call raw, POST https://openrouter.ai/api/v1/images with body { model, prompt, response_format: "url" } and read data.data[0].url or data.data[0].b64_json — not choices[].
+- OpenRouter IMAGE (qwen/qwen-image-*, flux, seedream, etc.): NEVER use chat/completions. Import generateOpenRouterImage from "@/lib/powers" and await generateOpenRouterImage({ prompt, model: "<exact-model-id>" }). Show the returned URI with Image source={{ uri }}.
 - ElevenLabs Music: auth { type: "header", name: "xi-api-key" } — POST https://api.elevenlabs.io/v1/music with JSON { prompt, music_length_ms }. Play result.data.dataUrl (audio data URI). Never use bearer for ElevenLabs.
 - Prefer https image URLs from the API when available; for base64 use a data URI in Image or <img src>. Audio binary responses also arrive as data.dataUrl.
 - Request bodies may include a data-URL or base64 field for image-to-image APIs that accept JSON (keep under ~3 MB).
