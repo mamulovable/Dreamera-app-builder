@@ -8,9 +8,11 @@ import { format } from "date-fns"
 import { useAuth } from "@/lib/auth-client"
 import {
   PLANS,
+  STARTER_PACK_ID,
   approxMonthlyCredits,
   isPaidPlan,
   planPriceLabel,
+  starterPackPriceLabel,
   suggestedUpgradePlan,
   weeklyCreditsFor,
   type PaidPlanId,
@@ -47,22 +49,29 @@ export function useBillingRedirect() {
   const [pending, setPending] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
 
-  const redirect = React.useCallback(async (action: "upgrade" | "manage", plan?: PaidPlanId) => {
-    setPending(true)
-    setError(null)
-    const response = await fetch("/api/billing", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action, ...(plan ? { plan } : {}) }),
-    }).catch(() => null)
-    const body = await response?.json().catch(() => null)
-    if (response?.ok && body?.url) {
-      window.location.href = body.url
-      return
-    }
-    setPending(false)
-    setError(body?.error ?? "Couldn't reach the server. Check your connection and try again.")
-  }, [])
+  const redirect = React.useCallback(
+    async (action: "upgrade" | "manage", plan?: PaidPlanId, options?: { pack?: typeof STARTER_PACK_ID }) => {
+      setPending(true)
+      setError(null)
+      const response = await fetch("/api/billing", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action,
+          ...(plan ? { plan } : {}),
+          ...(options?.pack ? { pack: options.pack } : {}),
+        }),
+      }).catch(() => null)
+      const body = await response?.json().catch(() => null)
+      if (response?.ok && body?.url) {
+        window.location.href = body.url
+        return
+      }
+      setPending(false)
+      setError(body?.error ?? "Couldn't reach the server. Check your connection and try again.")
+    },
+    []
+  )
 
   return { redirect, pending, error }
 }
@@ -164,12 +173,25 @@ function UpgradeDialog({ reason, open, onOpenChange }: { reason: UpgradeReason; 
             <Button
               className="h-11 w-full rounded-full bg-brand text-white shadow-md shadow-brand/30 hover:opacity-95"
               disabled={pending}
-              onClick={() => void redirect(isPaidPlan(user?.plan ?? "free") ? "manage" : "upgrade", nextPlan)}
+              onClick={() => {
+                const paid = isPaidPlan(user?.plan ?? "free")
+                if (paid) {
+                  void redirect("manage", nextPlan)
+                  return
+                }
+                if (nextPlan === "starter") {
+                  void redirect("upgrade", "starter", { pack: STARTER_PACK_ID })
+                  return
+                }
+                void redirect("upgrade", nextPlan)
+              }}
             >
               {pending ? <Loader2Icon className="animate-spin" /> : <SparklesIcon />}
               {isPaidPlan(user?.plan ?? "free")
                 ? `Change to ${PLANS[nextPlan].name}`
-                : `Join ${PLANS[nextPlan].name} for ${planPriceLabel(nextPlan)}/month`}
+                : nextPlan === "starter"
+                  ? `Starter launch pack — ${starterPackPriceLabel()} / 3 months`
+                  : `Join ${PLANS[nextPlan].name} for ${planPriceLabel(nextPlan)}/month`}
             </Button>
             <Button variant="ghost" className="h-10 w-full rounded-full text-muted-foreground" render={<Link href="/pricing" />} nativeButton={false} onClick={() => onOpenChange(false)}>
               Compare plans

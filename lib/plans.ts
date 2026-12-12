@@ -56,6 +56,18 @@ export const PLAN_PRICE_NGN: Record<PaidPlanId, number> = {
   pro: 10_000,
 }
 
+/**
+ * One-time Starter launch pack: pay once, Starter access for 90 days, no auto-renew.
+ * Metadata key on Bachs checkout: pack=starter-3mo.
+ */
+export const STARTER_PACK_PRICE_NGN = 3_999
+export const STARTER_PACK_DAYS = 90
+export const STARTER_PACK_ID = "starter-3mo" as const
+
+export function starterPackPriceLabel() {
+  return process.env.NEXT_PUBLIC_STARTER_PACK_PRICE_LABEL?.trim() || formatNgnPrice(STARTER_PACK_PRICE_NGN)
+}
+
 export function weeklyCreditsFor(plan: PlanId) {
   return isPaidPlan(plan) ? PLAN_WEEKLY_CREDITS[plan] : 0
 }

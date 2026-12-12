@@ -4,11 +4,21 @@ import { and, desc, eq, ne, or } from "drizzle-orm"
 
 import { billingPayments, creditTransactions, db, users } from "@/db"
 import { endProPlan, grantPlanCredits } from "@/lib/billing/credits"
-import { isPaidPlan, isPaidPlanId, PLANS, type PaidPlanId, type PlanId } from "@/lib/plans"
+import {
+  isPaidPlan,
+  isPaidPlanId,
+  PLANS,
+  STARTER_PACK_DAYS,
+  STARTER_PACK_ID,
+  STARTER_PACK_PRICE_NGN,
+  type PaidPlanId,
+  type PlanId,
+} from "@/lib/plans"
 
-// Bachs hosted checkout for paid NGN subscriptions (Starter / Builder / Pro).
+// Bachs hosted checkout for paid NGN subscriptions (Starter / Builder / Pro)
+// plus a one-time Starter launch pack (90 days, no auto-renew).
 // https://docs.bachs.io/build/use-cases/saas-subscriptions
-// Money sent to Bachs is a decimal string. Access follows subscription webhooks, not the redirect.
+// Money sent to Bachs is a decimal string. Access follows webhooks, not the redirect.
 
 export class BillingError extends Error {
   constructor(
@@ -29,6 +39,7 @@ type CheckoutSession = {
   amount?: string
   currency?: string
   metadata?: Record<string, unknown>
+  customer?: { customer_id?: string; id?: string; email?: string; name?: string } | null
   charge?: {
     subscription_id?: string | null
     invoice?: { invoice_id?: string; period_end?: string; subscription_id?: string | null } | null
@@ -88,13 +99,18 @@ function config() {
     builder: process.env.BACHS_BUILDER_PRODUCT_ID?.trim() || undefined,
     pro: process.env.BACHS_PRO_PRODUCT_ID?.trim() || undefined,
   }
+  const starterPackProductId = process.env.BACHS_STARTER_PACK_PRODUCT_ID?.trim() || undefined
   if (!apiKey || !products.pro) throw new BillingError("Payments aren't set up on this server yet.", 503)
   const configured = process.env.BACHS_API_URL?.trim().replace(/\/$/, "")
   const baseUrl = configured || (apiKey.startsWith("sk_live_") ? "https://api.bachs.io" : "https://sandbox-api.bachs.io")
   if (!apiKey.startsWith("sk_live_") && !apiKey.startsWith("sk_sandbox_") && !configured) {
     throw new BillingError("Payments aren't set up on this server yet.", 503)
   }
-  return { apiKey, webhookSecret, products, baseUrl }
+  return { apiKey, webhookSecret, products, starterPackProductId, baseUrl }
+}
+
+function isStarterPackMetadata(metadata: Record<string, unknown> | undefined | null) {
+  return asString(metadata?.pack) === STARTER_PACK_ID
 }
 
 function productIdForPlan(plan: PaidPlanId) {
@@ -355,6 +371,33 @@ async function portalUrl(customerId: string) {
   return session.url
 }
 
+async function recordPendingCheckout(userId: number, checkout: CheckoutSession) {
+  if (!checkout.checkout_url || !checkout.checkout_id) {
+    console.error("Bachs checkout was not created")
+    throw new BillingError("We couldn't open the checkout. Please try again.", 502)
+  }
+  const slug = new URL(checkout.checkout_url).pathname.split("/").filter(Boolean).pop() || ""
+  await db
+    .insert(billingPayments)
+    .values({
+      userId,
+      reference: checkout.checkout_id,
+      orderNo: slug && slug !== checkout.checkout_id ? slug : null,
+      amount: decimalToMinor(checkout.amount),
+      currency: (checkout.currency || "NGN").toUpperCase(),
+      status: "pending",
+    })
+    .onConflictDoNothing()
+  return checkout.checkout_url
+}
+
+function checkoutCustomer(user: { stripeCustomerId: string | null; email: string; name: string | null }) {
+  const name = user.name?.trim()
+  return user.stripeCustomerId?.startsWith("cust_")
+    ? { customer_id: user.stripeCustomerId }
+    : { email: user.email, ...(name ? { name } : {}) }
+}
+
 /** Where to send someone to subscribe, or to the portal when they already do. */
 export async function createCheckoutUrl(userId: number, plan: PaidPlanId = "pro") {
   const user = await loadUser(userId)
@@ -364,10 +407,6 @@ export async function createCheckoutUrl(userId: number, plan: PaidPlanId = "pro"
   }
   const productId = productIdForPlan(plan)
   const reference = `${plan}_${user.id}_${Date.now().toString(36)}_${randomBytes(3).toString("hex")}`
-  const name = user.name?.trim()
-  const customer = user.stripeCustomerId?.startsWith("cust_")
-    ? { customer_id: user.stripeCustomerId }
-    : { email: user.email, ...(name ? { name } : {}) }
   const successUrl = appUrl("/pricing")
   const cancelUrl = appUrl("/pricing?checkout=cancel")
   const checkout = await bachsFetch<CheckoutSession>("/v1/checkout-sessions", {
@@ -375,7 +414,7 @@ export async function createCheckoutUrl(userId: number, plan: PaidPlanId = "pro"
     idempotencyKey: reference,
     body: JSON.stringify({
       product_cart: [{ product_id: productId, quantity: 1 }],
-      customer,
+      customer: checkoutCustomer(user),
       billing_currency: "NGN",
       metadata: { user_id: String(user.id), plan },
       reference,
@@ -383,23 +422,95 @@ export async function createCheckoutUrl(userId: number, plan: PaidPlanId = "pro"
       ...(cancelUrl ? { cancel_url: cancelUrl } : {}),
     }),
   })
-  if (!checkout.checkout_url || !checkout.checkout_id) {
-    console.error("Bachs checkout was not created")
-    throw new BillingError("We couldn't open the checkout. Please try again.", 502)
+  return recordPendingCheckout(user.id, checkout)
+}
+
+/**
+ * One-time Starter launch pack: ₦3,999 for 90 days of Starter, no subscription.
+ * Uses BACHS_STARTER_PACK_PRODUCT_ID when set; otherwise a raw NGN amount.
+ */
+export async function createStarterPackCheckoutUrl(userId: number) {
+  const user = await loadUser(userId)
+  if (!user) throw new BillingError("Please sign in to continue.", 401)
+  if (isPaidPlan(user.plan) && user.stripeSubscriptionId?.startsWith("sub_") && user.stripeCustomerId?.startsWith("cust_")) {
+    return portalUrl(user.stripeCustomerId)
   }
-  const slug = new URL(checkout.checkout_url).pathname.split("/").filter(Boolean).pop() || ""
-  await db
-    .insert(billingPayments)
-    .values({
-      userId: user.id,
-      reference: checkout.checkout_id,
-      orderNo: slug && slug !== checkout.checkout_id ? slug : null,
-      amount: decimalToMinor(checkout.amount),
-      currency: (checkout.currency || "NGN").toUpperCase(),
-      status: "pending",
+  const { starterPackProductId } = config()
+  const reference = `pack_${STARTER_PACK_ID}_${user.id}_${Date.now().toString(36)}_${randomBytes(3).toString("hex")}`
+  const successUrl = appUrl("/pricing")
+  const cancelUrl = appUrl("/pricing?checkout=cancel")
+  const amount = `${STARTER_PACK_PRICE_NGN}.00`
+  const pricingSource = starterPackProductId
+    ? { product_cart: [{ product_id: starterPackProductId, quantity: 1 }] }
+    : { pricing: { currency: "NGN", amount } }
+  const checkout = await bachsFetch<CheckoutSession>("/v1/checkout-sessions", {
+    method: "POST",
+    idempotencyKey: reference,
+    body: JSON.stringify({
+      ...pricingSource,
+      customer: checkoutCustomer(user),
+      customer_creation: "always",
+      billing_currency: "NGN",
+      metadata: { user_id: String(user.id), plan: "starter", pack: STARTER_PACK_ID },
+      reference,
+      ...(successUrl ? { success_url: successUrl } : {}),
+      ...(cancelUrl ? { cancel_url: cancelUrl } : {}),
+    }),
+  })
+  return recordPendingCheckout(user.id, checkout)
+}
+
+/**
+ * Grants Starter until now+90 days (or extends an active Starter period).
+ * Idempotent per checkout id. No Bachs subscription is created.
+ */
+async function applyStarterPack(userId: number, checkoutId: string, eventAt: Date, customerId?: string | null) {
+  const periodMs = STARTER_PACK_DAYS * 24 * 60 * 60 * 1000
+  const marked = await db
+    .update(billingPayments)
+    .set({
+      status: "success",
+      orderNo: `pack:${checkoutId}`,
+      paidAt: eventAt,
+      amount: STARTER_PACK_PRICE_NGN * 100,
+      currency: "NGN",
     })
-    .onConflictDoNothing()
-  return checkout.checkout_url
+    .where(and(eq(billingPayments.reference, checkoutId), ne(billingPayments.status, "success")))
+    .returning({ id: billingPayments.id })
+
+  const alreadyFulfilled = marked.length === 0
+
+  await db.transaction(async (tx) => {
+    const [locked] = await tx.select().from(users).where(eq(users.id, userId)).for("update")
+    if (!locked) return
+    if (locked.billingSyncedAt && locked.billingSyncedAt > eventAt) return
+    // Don't shorten or replace an active Bachs subscription.
+    if (locked.stripeSubscriptionId?.startsWith("sub_") && locked.plan !== "free") return
+    // Idempotent retry: period already set for this pack.
+    if (alreadyFulfilled && locked.plan === "starter" && locked.currentPeriodEnd) return
+
+    const base =
+      !alreadyFulfilled &&
+      locked.plan === "starter" &&
+      locked.currentPeriodEnd &&
+      locked.currentPeriodEnd.getTime() > eventAt.getTime()
+        ? locked.currentPeriodEnd
+        : eventAt
+    const periodEnd = new Date(base.getTime() + periodMs)
+    await tx
+      .update(users)
+      .set({
+        plan: "starter",
+        currentPeriodEnd: periodEnd,
+        cancelAtPeriodEnd: false,
+        stripeSubscriptionId: null,
+        stripeCustomerId: customerId?.startsWith("cust_") ? customerId : locked.stripeCustomerId,
+        billingSyncedAt: eventAt,
+      })
+      .where(eq(users.id, locked.id))
+  })
+
+  await grantPlanCredits(userId, "starter", `bachs:pack:${checkoutId}`)
 }
 
 /** Opens the customer portal when Bachs already knows this person, otherwise starts checkout. */
@@ -459,6 +570,14 @@ export async function confirmCheckout(userId: number, checkoutId: string) {
   if (!paid) return { status: "pending" as const }
 
   const subscriptionId = session.charge?.subscription_id || session.charge?.invoice?.subscription_id
+  if (isStarterPackMetadata(session.metadata) && !subscriptionId) {
+    const customerId = session.customer?.customer_id || session.customer?.id || null
+    await applyStarterPack(userId, reference, new Date(), customerId)
+    const [user] = await db.select({ plan: users.plan }).from(users).where(eq(users.id, userId))
+    if (!user || !isPaidPlan(user.plan)) return { status: "pending" as const }
+    return { status: "success" as const }
+  }
+
   if (subscriptionId) {
     const subscription = await bachsFetch<SubscriptionPayload>(`/v1/subscriptions/${subscriptionId}`)
     await applySubscription(subscription, new Date())
@@ -513,14 +632,20 @@ export async function handleBachsWebhook(raw: string, headers: Headers) {
       const checkoutId = asString(data.checkout_id)
       if (!checkoutId) return
       const session = await readCheckout(checkoutId)
-      const subscriptionId = session?.charge?.subscription_id || session?.charge?.invoice?.subscription_id
+      if (!session) return
+      const subscriptionId = session.charge?.subscription_id || session.charge?.invoice?.subscription_id
+      const userId = Number(asString(session.metadata?.user_id))
+      if (isStarterPackMetadata(session.metadata) && !subscriptionId && Number.isInteger(userId) && userId > 0) {
+        const customerId = session.customer?.customer_id || session.customer?.id || null
+        await applyStarterPack(userId, checkoutId, eventAt, customerId)
+        return
+      }
       if (subscriptionId) {
         const subscription = await bachsFetch<SubscriptionPayload>(`/v1/subscriptions/${subscriptionId}`)
         await applySubscription(subscription, eventAt)
       }
-      const invoiceId = session?.charge?.invoice?.invoice_id
-      const userId = Number(asString(session?.metadata?.user_id))
-      const metaPlan = asString(session?.metadata?.plan)
+      const invoiceId = session.charge?.invoice?.invoice_id
+      const metaPlan = asString(session.metadata?.plan)
       if (invoiceId && Number.isInteger(userId) && userId > 0) {
         const [row] = await db.select({ plan: users.plan }).from(users).where(eq(users.id, userId))
         const plan = (isPaidPlanId(metaPlan) ? metaPlan : null) ?? (row && isPaidPlan(row.plan) ? row.plan : null)

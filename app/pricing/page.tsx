@@ -16,8 +16,10 @@ import {
   PLANS,
   SCREEN_CREDITS,
   SMALL_APP_CREDITS,
+  STARTER_PACK_DAYS,
   formatNgnPrice,
   planPriceLabel,
+  starterPackPriceLabel,
 } from "@/lib/plans"
 import { getCurrentUser } from "@/lib/session"
 
@@ -41,6 +43,10 @@ const QUESTIONS = [
   {
     question: "How do weekly credits work?",
     answer: `Paid plans are priced monthly in naira (${planPriceLabel("starter")} / ${planPriceLabel("builder")} / ${planPriceLabel("pro")}). Credits refill every UTC week — Starter ${PLAN_WEEKLY_CREDITS.starter}, Builder ${PLAN_WEEKLY_CREDITS.builder}, Pro ${PLAN_WEEKLY_CREDITS.pro} — and unused credits roll until month end. Free gets ${FREE_DAILY_CREDITS}/day (up to ${FREE_DAILY_MONTHLY_CAP}/mo) that never expire, with up to ${PLANS.free.maxScreens} screens per project.`,
+  },
+  {
+    question: "What is the Starter launch pack?",
+    answer: `Pay ${starterPackPriceLabel()} once for ${STARTER_PACK_DAYS} days of Starter — same weekly credits and limits, no auto-renew. When the pack ends you move to Free (or upgrade to a monthly plan). You can also subscribe to Starter monthly at ${planPriceLabel("starter")}/mo.`,
   },
   {
     question: "Can I downgrade at any time?",

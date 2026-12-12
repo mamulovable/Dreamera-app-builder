@@ -15,6 +15,7 @@ import {
   FREE_SIGNUP_CREDITS,
   PLANS,
   planPriceLabel,
+  starterPackPriceLabel,
   weeklyCreditsFor,
 } from "@/lib/plans"
 import { cn } from "@/lib/utils"
@@ -325,20 +326,20 @@ function LandingPricing() {
     },
     {
       plan: "starter" as const,
-      price: planPriceLabel("starter"),
-      period: "per month",
+      price: starterPackPriceLabel(),
+      period: "for 3 months",
+      featured: true,
       features: [
         `${weeklyCreditsFor("starter")} credits every week`,
+        "Pay once — no auto-renew",
         `${PLANS.starter.maxProjects} projects`,
         `Up to ${PLANS.starter.maxScreens} screens per project`,
-        "Publish as a website",
       ],
     },
     {
       plan: "builder" as const,
       price: planPriceLabel("builder"),
       period: "per month",
-      featured: true,
       features: [
         `${weeklyCreditsFor("builder")} credits every week`,
         "Unlimited projects",
@@ -356,7 +357,7 @@ function LandingPricing() {
           Priced in naira for Nigerian builders
         </h2>
         <p className="mt-5 text-base text-pretty text-muted-foreground sm:text-lg">
-          Start free. Paid plans from {planPriceLabel("starter")}/month — credits refill every week.
+          Start free. Grab Starter for {starterPackPriceLabel()} / 3 months — pay once, build for 90 days.
         </p>
       </div>
 
@@ -377,7 +378,7 @@ function LandingPricing() {
             <div className="relative">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-lg font-semibold tracking-tight">{PLANS[card.plan].name}</h3>
-                {card.featured && <span className="rounded-full bg-white/20 px-2.5 py-0.5 text-xs font-medium">Recommended</span>}
+                {card.featured && <span className="rounded-full bg-white/20 px-2.5 py-0.5 text-xs font-medium">Launch offer</span>}
               </div>
               <p className={cn("mt-1 text-sm", card.featured ? "text-white/85" : "text-muted-foreground")}>{PLANS[card.plan].tagline}</p>
               <p className="mt-5 flex items-baseline gap-1.5">
