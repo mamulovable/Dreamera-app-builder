@@ -102,6 +102,10 @@ export async function GET(request: NextRequest) {
         },
         error: null,
       })
+      const { ensureDreameraExternalFunction } = await import("@/lib/powers/supabase/management")
+      await ensureDreameraExternalFunction(project.id).catch((error) => {
+        console.error("Auto-deploy dreamera-external failed", error)
+      })
       return finish("connected")
     }
     if (projectsList.length === 0) {

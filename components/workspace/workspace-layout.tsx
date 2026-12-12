@@ -23,7 +23,6 @@ import {
 import { AiDialog } from "@/components/workspace/ai-dialog"
 import { BackendDialog } from "@/components/workspace/backend-dialog"
 import { PowersDialog } from "@/components/workspace/powers-dialog"
-import { SecretsDialog } from "@/components/workspace/secrets-dialog"
 import { isPowerConnected, type PowerConnectResult, type PowerId } from "@/lib/powers/protocol"
 import { CanvasPanel } from "@/components/workspace/canvas-panel"
 import { ChatPanel, type ChatAsset } from "@/components/workspace/chat-panel"
@@ -113,7 +112,7 @@ export function WorkspaceLayout({
   const [powersConnected, setPowersConnected] = React.useState(0)
   const [powerFocus, setPowerFocus] = React.useState<PowerId | null>(powerConnect?.powerId ?? null)
   const [powerNotice, setPowerNotice] = React.useState<PowerConnectResult | null>(powerConnect?.result ?? null)
-  const [secretsDialogOpen, setSecretsDialogOpen] = React.useState(false)
+  const [powerSecretRequest, setPowerSecretRequest] = React.useState<{ name: string; label: string } | null>(null)
   const [connectNotice, setConnectNotice] = React.useState(backendConnectResult)
   const [shareDialogOpen, setShareDialogOpen] = React.useState(false)
   const [downloadDialogOpen, setDownloadDialogOpen] = React.useState(false)
@@ -180,9 +179,9 @@ export function WorkspaceLayout({
       onOpenPowers={() => {
         setPowerFocus(null)
         setPowerNotice(null)
+        setPowerSecretRequest(null)
         setPowersDialogOpen(true)
       }}
-      onOpenSecrets={() => setSecretsDialogOpen(true)}
       onShare={() => setShareDialogOpen(true)}
       onDownload={() => setDownloadDialogOpen(true)}
       onPushToGitHub={() => setGithubDialogOpen(true)}
@@ -276,19 +275,18 @@ export function WorkspaceLayout({
         if (!open) {
           setPowerNotice(null)
           setPowerFocus(null)
+          setPowerSecretRequest(null)
+          agent.clearPowerSecretRequest()
         }
       }}
       focusPowerId={powerFocus}
       connectResult={powerNotice}
+      secretRequest={powerSecretRequest}
     />
   ) : null
 
-  React.useEffect(() => {
-    if (!agent.secretRequest || readOnly) return
-    setSecretsDialogOpen(true)
-  }, [agent.secretRequest, readOnly])
-
   const clearPowerRequest = agent.clearPowerRequest
+  const clearPowerSecretRequest = agent.clearPowerSecretRequest
   React.useEffect(() => {
     if (!agent.powerRequest || readOnly) return
     setPowerFocus(agent.powerRequest)
@@ -296,17 +294,13 @@ export function WorkspaceLayout({
     clearPowerRequest()
   }, [agent.powerRequest, readOnly, clearPowerRequest])
 
-  const secretsDialog = !readOnly ? (
-    <SecretsDialog
-      projectId={project.id}
-      open={secretsDialogOpen}
-      onOpenChange={(open) => {
-        setSecretsDialogOpen(open)
-        if (!open) agent.clearSecretRequest()
-      }}
-      request={agent.secretRequest}
-    />
-  ) : null
+  React.useEffect(() => {
+    if (!agent.powerSecretRequest || readOnly) return
+    setPowerFocus("supabase")
+    setPowerSecretRequest(agent.powerSecretRequest)
+    setPowersDialogOpen(true)
+    clearPowerSecretRequest()
+  }, [agent.powerSecretRequest, readOnly, clearPowerSecretRequest])
   const chat = <ChatPanel agent={agent} assets={assets} editor={editor} platform={project.platform} projectId={project.id} />
   // Rebuilt only when what the running app sees changes: not for code still streaming in,
   // or for the active theme, which reaches it on its own so switching never reloads the app.
@@ -381,7 +375,6 @@ export function WorkspaceLayout({
         {aiDialog}
         {backendDialog}
         {powersDialog}
-        {secretsDialog}
         {exportDialogs}
         <ResizablePanelGroup orientation="horizontal" className="min-h-0 flex-1">
           <ResizablePanel id="chat" defaultSize="24%" minSize={280} maxSize="40%">
@@ -406,7 +399,6 @@ export function WorkspaceLayout({
       {aiDialog}
       {backendDialog}
       {powersDialog}
-      {secretsDialog}
       {exportDialogs}
       <div className="flex min-h-0 flex-1 flex-col">
         <div className="min-h-0 flex-1">

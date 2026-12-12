@@ -11,7 +11,6 @@ import {
   EyeIcon,
   GithubIcon,
   GlobeIcon,
-  KeyRoundIcon,
   Loader2Icon,
   PencilIcon,
   PlugZapIcon,
@@ -60,7 +59,6 @@ export function WorkspaceHeader({
   onOpenBackend,
   onOpenAi,
   onOpenPowers,
-  onOpenSecrets,
   onShare,
   onDownload,
   onPushToGitHub,
@@ -84,7 +82,6 @@ export function WorkspaceHeader({
   onOpenBackend: () => void
   onOpenAi: () => void
   onOpenPowers: () => void
-  onOpenSecrets: () => void
   onShare: () => void
   onDownload: () => void
   onPushToGitHub: () => void
@@ -165,20 +162,6 @@ export function WorkspaceHeader({
             )}
           </Button>
         )}
-        {!readOnly && (
-          <Button
-            type="button"
-            variant="ghost"
-            className="h-8 rounded-full px-2.5 text-muted-foreground hover:bg-muted/60 hover:text-foreground"
-            title="External API keys"
-            aria-label="External API keys"
-            onClick={onOpenSecrets}
-          >
-            <KeyRoundIcon className="size-4" />
-            <span className="hidden lg:inline">Keys</span>
-          </Button>
-        )}
-
         <DropdownMenu>
           <DropdownMenuTrigger
             render={

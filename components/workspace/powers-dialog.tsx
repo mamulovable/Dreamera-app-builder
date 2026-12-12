@@ -44,12 +44,15 @@ export function PowersDialog({
   onOpenChange,
   focusPowerId,
   connectResult,
+  secretRequest,
 }: {
   projectId: string
   open: boolean
   onOpenChange: (open: boolean) => void
   focusPowerId?: PowerId | null
   connectResult?: PowerConnectResult | null
+  /** Prefill Supabase API-secret form (from the agent). */
+  secretRequest?: { name: string; label: string } | null
 }) {
   const [powers, setPowers] = React.useState<PowerStatus[]>([])
   const [loading, setLoading] = React.useState(false)
@@ -78,8 +81,9 @@ export function PowersDialog({
   React.useEffect(() => {
     if (!open) return
     if (focusPowerId) setSelected(focusPowerId)
+    if (secretRequest) setSelected("supabase")
     if (connectResult) setNotice(RESULT_MESSAGES[connectResult] ?? null)
-  }, [open, focusPowerId, connectResult])
+  }, [open, focusPowerId, connectResult, secretRequest])
 
   const active = selected ? powers.find((power) => power.id === selected) ?? null : null
 
@@ -93,7 +97,7 @@ export function PowersDialog({
           <div className="min-w-0 space-y-0.5">
             <DialogTitle className="text-base font-semibold tracking-tight">Powers</DialogTitle>
             <DialogDescription>
-              Connect database, email, and payments for this app — without pasting keys into chat.
+              Connect Supabase, Resend, and Paystack. Third-party API secrets live in Supabase — not Dreamera Keys.
             </DialogDescription>
           </div>
         </DialogHeader>
@@ -118,6 +122,7 @@ export function PowersDialog({
           <PowerDetail
             projectId={projectId}
             power={active}
+            secretRequest={secretRequest}
             onBack={() => {
               setSelected(null)
               setNotice(null)
@@ -182,6 +187,7 @@ function StatusChip({ power }: { power: PowerStatus }) {
 function PowerDetail({
   projectId,
   power,
+  secretRequest,
   onBack,
   onChanged,
   onError,
@@ -189,6 +195,7 @@ function PowerDetail({
 }: {
   projectId: string
   power: PowerStatus
+  secretRequest?: { name: string; label: string } | null
   onBack: () => void
   onChanged: () => Promise<void>
   onError: (message: string | null) => void
@@ -225,6 +232,7 @@ function PowerDetail({
         <SupabaseConnect
           projectId={projectId}
           power={power}
+          secretRequest={secretRequest}
           onChanged={onChanged}
           onError={onError}
           onNotice={onNotice}
@@ -324,12 +332,14 @@ function DisconnectButton({
 function SupabaseConnect({
   projectId,
   power,
+  secretRequest,
   onChanged,
   onError,
   onNotice,
 }: {
   projectId: string
   power: PowerStatus
+  secretRequest?: { name: string; label: string } | null
   onChanged: () => Promise<void>
   onError: (message: string | null) => void
   onNotice: (message: string | null) => void
@@ -337,8 +347,39 @@ function SupabaseConnect({
   const [projects, setProjects] = React.useState<{ id: string; name: string; ref: string; region: string | null }[]>([])
   const [loadingProjects, setLoadingProjects] = React.useState(false)
   const [binding, setBinding] = React.useState(false)
+  const [secrets, setSecrets] = React.useState<{ name: string; updatedAt?: string | null }[]>([])
+  const [loadingSecrets, setLoadingSecrets] = React.useState(false)
+  const [secretName, setSecretName] = React.useState("")
+  const [secretLabel, setSecretLabel] = React.useState("")
+  const [secretValue, setSecretValue] = React.useState("")
+  const [savingSecret, setSavingSecret] = React.useState(false)
 
   const needsProject = power.state === "needs_project" || (power.state === "connected" && !power.publicConfig?.projectRef)
+
+  const loadSecrets = React.useCallback(async () => {
+    if (power.state !== "connected") return
+    setLoadingSecrets(true)
+    const response = await fetch(`/api/projects/${projectId}/powers/supabase/secrets`, { cache: "no-store" }).catch(() => null)
+    const body = await response?.json().catch(() => null)
+    setLoadingSecrets(false)
+    if (!response?.ok) {
+      onError(body?.error ?? "Couldn't load Supabase API secrets.")
+      return
+    }
+    setSecrets(Array.isArray(body?.secrets) ? body.secrets : [])
+  }, [power.state, projectId, onError])
+
+  React.useEffect(() => {
+    if (power.state !== "connected") return
+    void loadSecrets()
+  }, [power.state, loadSecrets])
+
+  React.useEffect(() => {
+    if (!secretRequest) return
+    setSecretName(secretRequest.name)
+    setSecretLabel(secretRequest.label)
+    setSecretValue("")
+  }, [secretRequest])
 
   React.useEffect(() => {
     if (!needsProject && power.state !== "connected") return
@@ -385,13 +426,117 @@ function SupabaseConnect({
   }
 
   if (power.state === "connected" && power.publicConfig?.projectUrl) {
+    async function saveSecret(event: React.FormEvent) {
+      event.preventDefault()
+      setSavingSecret(true)
+      onError(null)
+      const response = await fetch(`/api/projects/${projectId}/powers/supabase/secrets`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ name: secretName, value: secretValue }),
+      }).catch(() => null)
+      const body = await response?.json().catch(() => null)
+      setSavingSecret(false)
+      if (!response?.ok) {
+        onError(body?.error ?? "Couldn't save that secret in Supabase.")
+        return
+      }
+      setSecretValue("")
+      onNotice(`Saved ${body?.secret?.name ?? secretName} in Supabase. The value is never shown again.`)
+      await loadSecrets()
+      await onChanged()
+    }
+
+    async function removeSecret(name: string) {
+      if (!window.confirm(`Remove ${name} from Supabase? Apps that use it will stop until you add it again.`)) return
+      setSavingSecret(true)
+      onError(null)
+      const response = await fetch(`/api/projects/${projectId}/powers/supabase/secrets`, {
+        method: "DELETE",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ name }),
+      }).catch(() => null)
+      const body = await response?.json().catch(() => null)
+      setSavingSecret(false)
+      if (!response?.ok) {
+        onError(body?.error ?? "Couldn't remove that secret.")
+        return
+      }
+      await loadSecrets()
+    }
+
     return (
-      <div className={cn("rounded-2xl border border-border/60 p-4", "bg-emerald-500/5")}>
-        <div className="flex items-center gap-2 text-sm font-medium text-emerald-800">
-          <CheckCircle2Icon className="size-4" />
-          Connected to {power.summary || "Supabase"}
+      <div className="space-y-4">
+        <div className={cn("rounded-2xl border border-border/60 p-4", "bg-emerald-500/5")}>
+          <div className="flex items-center gap-2 text-sm font-medium text-emerald-800">
+            <CheckCircle2Icon className="size-4" />
+            Connected to {power.summary || "Supabase"}
+          </div>
+          <p className="mt-1 text-xs text-muted-foreground break-all">{power.publicConfig.projectUrl}</p>
+          <p className="mt-2 text-[11px] text-muted-foreground">
+            Third-party API keys (weather, maps, OpenRouter, …) are stored as Supabase secrets and called through the
+            dreamera-external Edge Function — not Dreamera Keys.
+          </p>
         </div>
-        <p className="mt-1 text-xs text-muted-foreground break-all">{power.publicConfig.projectUrl}</p>
+
+        <form className="space-y-3 rounded-2xl border border-border/60 p-4" onSubmit={saveSecret}>
+          <h4 className="text-sm font-semibold">API secrets</h4>
+          {secretLabel ? <p className="text-xs text-muted-foreground">Adding: {secretLabel}</p> : null}
+          <div className="space-y-1.5">
+            <Label htmlFor="supabase-secret-name">Name</Label>
+            <Input
+              id="supabase-secret-name"
+              value={secretName}
+              onChange={(event) => setSecretName(event.target.value.toUpperCase())}
+              placeholder="OPENWEATHER_API_KEY"
+              required
+              autoComplete="off"
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="supabase-secret-value">Value</Label>
+            <Input
+              id="supabase-secret-value"
+              type="password"
+              value={secretValue}
+              onChange={(event) => setSecretValue(event.target.value)}
+              placeholder="Paste the key"
+              required
+              autoComplete="off"
+            />
+          </div>
+          <Button type="submit" className="w-full rounded-full" disabled={savingSecret}>
+            {savingSecret && <Loader2Icon className="size-3.5 animate-spin" />}
+            Save in Supabase
+          </Button>
+        </form>
+
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Stored</h4>
+            {loadingSecrets && <Loader2Icon className="size-3.5 animate-spin text-muted-foreground" />}
+          </div>
+          {secrets.length === 0 ? (
+            <p className="text-xs text-muted-foreground">No third-party secrets yet.</p>
+          ) : (
+            <ul className="grid gap-1.5">
+              {secrets.map((secret) => (
+                <li key={secret.name} className="flex items-center justify-between gap-2 rounded-xl border border-border/50 px-3 py-2">
+                  <span className="truncate text-xs font-medium">{secret.name}</span>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="h-7 rounded-full px-2 text-xs text-muted-foreground"
+                    disabled={savingSecret}
+                    onClick={() => void removeSecret(secret.name)}
+                  >
+                    Remove
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       </div>
     )
   }

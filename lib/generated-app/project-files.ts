@@ -949,6 +949,85 @@ export async function getSupabaseConfig() {
   };
 }
 
+export type ExternalAuth =
+  | { type: "bearer" }
+  | { type: "header"; name: "authorization" | "x-api-key" | "api-key" | "xi-api-key" }
+  | { type: "query"; name: string };
+
+export type ExternalRequest = {
+  /** Supabase Edge Function secret name, e.g. OPENWEATHER_API_KEY */
+  secretName: string;
+  url: string;
+  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+  headers?: Record<string, string>;
+  body?: unknown;
+  auth?: ExternalAuth;
+};
+
+/**
+ * Calls a third-party HTTPS API through the Dreamera Edge Function on the
+ * connected Supabase project. Secrets live in Supabase — never in screen code.
+ */
+export async function callExternalApi(request: ExternalRequest) {
+  const { projectUrl, anonKey } = await getSupabaseConfig();
+  if (!projectUrl || !anonKey) {
+    throw new Error("Connect Supabase Power first, then add the API secret under Powers → Supabase.");
+  }
+  const response = await fetch(projectUrl.replace(/\\/$/, "") + "/functions/v1/dreamera-external", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      authorization: "Bearer " + anonKey,
+      apikey: anonKey,
+    },
+    body: JSON.stringify(request),
+  });
+  const data = await response.json().catch(() => null);
+  const message = data && typeof data.message === "string" ? data.message : "";
+  if (!response.ok) throw new Error(message || "External API call failed. Try again.");
+  return data as { ok: boolean; status: number; contentType?: string; data: unknown };
+}
+
+export type OpenRouterImageOptions = {
+  prompt: string;
+  model: string;
+  secretName?: string;
+  aspectRatio?: string;
+  resolution?: "1K" | "2K";
+};
+
+/** OpenRouter image models via Supabase secrets + dreamera-external. */
+export async function generateOpenRouterImage(options: OpenRouterImageOptions) {
+  const prompt = typeof options.prompt === "string" ? options.prompt.trim() : "";
+  const model = typeof options.model === "string" ? options.model.trim() : "";
+  if (!prompt) throw new Error("Write a prompt for the image first.");
+  if (!model) throw new Error("Pick an OpenRouter image model.");
+
+  const result = await callExternalApi({
+    secretName: options.secretName || "OPENROUTER_API_KEY",
+    url: "https://openrouter.ai/api/v1/images",
+    method: "POST",
+    auth: { type: "bearer" },
+    headers: { "HTTP-Referer": "https://dreamera.app", "X-Title": "Dreamera App" },
+    body: {
+      model,
+      prompt,
+      response_format: "url",
+      ...(options.aspectRatio ? { aspect_ratio: options.aspectRatio } : { aspect_ratio: "1:1" }),
+      ...(options.resolution ? { resolution: options.resolution } : {}),
+    },
+  });
+
+  if (!result.ok) {
+    throw new Error("OpenRouter couldn't create that image. Try again.");
+  }
+  const payload = result.data as { data?: Array<{ url?: string; b64_json?: string }> } | null;
+  const first = payload?.data?.[0];
+  if (first?.url) return first.url;
+  if (first?.b64_json) return "data:image/png;base64," + first.b64_json;
+  throw new Error("OpenRouter didn't return an image URL.");
+}
+
 /** Send transactional email through Resend Power. */
 export async function sendPowerEmail(input: {
   to: string | string[];
@@ -999,104 +1078,16 @@ export async function verifyPaystackPayment(reference: string) {
 `
 }
 
-/** Server proxy for stored third-party API keys. The key never ships in the app. */
-function externalClientSource(projectId: string | null | undefined) {
-  const origin = (process.env.NEXT_PUBLIC_APP_URL ?? "").replace(/\/$/, "")
-  const apiUrl = projectId && origin ? `${origin}/api/apps/${projectId}/external` : ""
-  return `const externalConfig = ${JSON.stringify({ apiUrl })} as { apiUrl: string };
-
-export type ExternalAuth =
-  | { type: "bearer" }
-  | { type: "header"; name: "authorization" | "x-api-key" | "api-key" | "xi-api-key" }
-  | { type: "query"; name: string };
-
-export type ExternalRequest = {
-  /** Stored key name, e.g. OPENWEATHER_API_KEY */
-  secretName: string;
-  url: string;
-  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
-  headers?: Record<string, string>;
-  body?: unknown;
-  auth?: ExternalAuth;
-};
-
-/**
- * Calls a third-party HTTPS API through Dreamera, which attaches the stored key.
- * Never put API keys in screen code. Throws Error with a message safe to show.
- * OpenWeather: auth { type: "query", name: "appid" }. OpenRouter: auth { type: "bearer" }.
- * ElevenLabs: auth { type: "header", name: "xi-api-key" }.
- * Binary image/audio responses come back as data.dataUrl (data:image/... or data:audio/...;base64,...).
- * For OpenRouter image models (qwen/qwen-image-*, etc.) prefer generateOpenRouterImage.
- */
-export async function callExternalApi(request: ExternalRequest) {
-  if (!externalConfig.apiUrl) throw new Error("External API calls aren't set up for this app yet.");
-  const response = await fetch(externalConfig.apiUrl, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(request),
-  });
-  const data = await response.json().catch(() => null);
-  const message = data && typeof data.message === "string" ? data.message : "";
-  if (!response.ok) throw new Error(message || "External API call failed. Try again.");
-  return data as { ok: boolean; status: number; contentType?: string; data: unknown };
-}
-
-export type OpenRouterImageOptions = {
-  prompt: string;
-  /** Exact OpenRouter model id, e.g. "qwen/qwen-image-2.1-turbo" */
-  model: string;
-  secretName?: string;
-  aspectRatio?: string;
-  resolution?: "1K" | "2K";
-};
-
-/**
- * OpenRouter image-only models (qwen/qwen-image-*, Seedream, Flux image, …).
- * Uses POST /api/v1/images — never chat/completions. Returns an https URL or data URI.
- */
-export async function generateOpenRouterImage(options: OpenRouterImageOptions) {
-  const prompt = typeof options.prompt === "string" ? options.prompt.trim() : "";
-  const model = typeof options.model === "string" ? options.model.trim() : "";
-  if (!prompt) throw new Error("Write a prompt for the image first.");
-  if (!model) throw new Error("Pick an OpenRouter image model.");
-
-  const result = await callExternalApi({
-    secretName: options.secretName || "OPENROUTER_API_KEY",
-    url: "https://openrouter.ai/api/v1/images",
-    method: "POST",
-    auth: { type: "bearer" },
-    headers: { "HTTP-Referer": "https://dreamera.app", "X-Title": "Dreamera App" },
-    body: {
-      model,
-      prompt,
-      response_format: "url",
-      ...(options.aspectRatio ? { aspect_ratio: options.aspectRatio } : { aspect_ratio: "1:1" }),
-      ...(options.resolution ? { resolution: options.resolution } : {}),
-    },
-  });
-
-  if (!result.ok) {
-    const upstream = result.data as { error?: { message?: string }; message?: string } | null;
-    const detail =
-      (upstream && typeof upstream.error?.message === "string" && upstream.error.message) ||
-      (upstream && typeof upstream.message === "string" && upstream.message) ||
-      \`Image request failed (HTTP \${result.status}).\`;
-    throw new Error(detail);
-  }
-
-  const payload = result.data as {
-    data?: Array<{ url?: string; b64_json?: string; media_type?: string }>;
-  } | null;
-  const item = Array.isArray(payload?.data) ? payload.data[0] : null;
-  if (item?.url && typeof item.url === "string") return item.url;
-  if (item?.b64_json && typeof item.b64_json === "string") {
-    const mime = item.media_type && typeof item.media_type === "string" ? item.media_type : "image/png";
-    return \`data:\${mime};base64,\${item.b64_json}\`;
-  }
-  throw new Error("The image service did not return an image. Please try again.");
-}
+/** Re-exports for screens that still import from @/lib/external. All calls go through Supabase. */
+function externalClientSource(_projectId: string | null | undefined) {
+  return `export {
+  callExternalApi,
+  generateOpenRouterImage,
+  type ExternalAuth,
+  type ExternalRequest,
+  type OpenRouterImageOptions,
+} from "@/lib/powers";
 `
-
 }
 
 /** The shared files for a plan. Plans built before themes existed have none of the themed ones. */
