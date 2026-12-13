@@ -1,6 +1,7 @@
 import { and, count, desc, eq, inArray } from "drizzle-orm"
 
-import { appInboxMessages, appInboxReads, db } from "@/db"
+import { appInboxMessages, appInboxReads, db, projects, type Project } from "@/db"
+import type { AppPlan } from "@/lib/agent-protocol"
 
 export class InboxOpsError extends Error {
   status: number
@@ -98,6 +99,22 @@ export async function listInboxForUser(projectId: string, appUserId: string | nu
     ...row,
     read: readIds.has(row.id),
   }))
+}
+
+export async function setProjectInboxEnabled(project: Project, enabled: boolean) {
+  if (!project.plan) {
+    throw new InboxOpsError("Build the app first, then enable the in-app inbox.")
+  }
+  if (project.plan.site?.css) {
+    throw new InboxOpsError("In-app inbox is for Expo apps, not HTML sites.")
+  }
+  const plan: AppPlan = { ...project.plan, inboxEnabled: enabled }
+  const [row] = await db
+    .update(projects)
+    .set({ plan, updatedAt: new Date() })
+    .where(eq(projects.id, project.id))
+    .returning({ plan: projects.plan })
+  return row?.plan ?? plan
 }
 
 export async function markInboxRead(projectId: string, messageId: string, appUserId: string) {

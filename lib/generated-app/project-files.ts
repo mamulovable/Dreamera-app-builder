@@ -45,7 +45,36 @@ export const ALLOWED_COMPONENT_MODULES = ["@/theme", "@/data/schema", "@/lib/lay
 /** Width, in points, where a website swaps the desktop header for a menu and stacks its sections. */
 export const SITE_COMPACT_WIDTH = 840
 
-const LAYOUT_FILE = `import { Ionicons } from "@expo/vector-icons";
+const LAYOUT_FILE = `import { useEffect } from "react";
+import { Stack } from "expo-router";
+import { StatusBar } from "expo-status-bar";
+import { SafeAreaProvider } from "react-native-safe-area-context";
+
+import { useAuth } from "@/lib/backend";
+import { registerPushNotifications } from "@/lib/push";
+import { colors, statusBarStyle } from "@/theme";
+
+export default function RootLayout() {
+  const { user, loading } = useAuth();
+
+  useEffect(() => {
+    if (loading) return;
+    void registerPushNotifications({
+      userId: user?.id != null ? String(user.id) : null,
+      email: user?.email ?? null,
+    });
+  }, [loading, user?.id, user?.email]);
+
+  return (
+    <SafeAreaProvider>
+      <StatusBar style={statusBarStyle} />
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }} />
+    </SafeAreaProvider>
+  );
+}
+`
+
+const LAYOUT_WITH_INBOX_FILE = `import { Ionicons } from "@expo/vector-icons";
 import { router, Stack, usePathname } from "expo-router";
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
@@ -1398,7 +1427,7 @@ export function generatedAppFiles(plan: AppPlan | null, ai?: GeneratedAi | null)
   }
   if (!plan?.themePackage || !plan.collections) return []
   return [
-    { path: "app/_layout.tsx", code: LAYOUT_FILE },
+    { path: "app/_layout.tsx", code: plan.inboxEnabled ? LAYOUT_WITH_INBOX_FILE : LAYOUT_FILE },
     ...(hasSharedShell(plan) ? [{ path: "app/(tabs)/_layout.tsx", code: shellLayoutFile(plan) }] : []),
     { path: "theme/index.ts", code: THEME_INDEX_FILE },
     { path: "theme/themes.ts", code: themesFile(plan.themePackage) },
@@ -1416,8 +1445,12 @@ export function generatedAppFiles(plan: AppPlan | null, ai?: GeneratedAi | null)
     { path: "lib/external.ts", code: externalClientSource(ai?.projectId) },
     { path: "lib/powers.ts", code: powersClientSource(ai?.projectId) },
     { path: "lib/push.ts", code: pushClientSource(ai?.projectId) },
-    { path: "lib/inbox.ts", code: inboxClientSource(ai?.projectId) },
-    { path: "app/inbox.tsx", code: INBOX_SCREEN_FILE },
+    ...(plan.inboxEnabled
+      ? [
+          { path: "lib/inbox.ts", code: inboxClientSource(ai?.projectId) },
+          { path: "app/inbox.tsx", code: INBOX_SCREEN_FILE },
+        ]
+      : []),
     ...(plan.components ?? []).map((component) => ({ path: componentFilePath(component.name), code: component.code })),
   ]
 }

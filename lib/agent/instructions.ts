@@ -115,7 +115,8 @@ function planModeInstructions(state: PlannerState) {
 ${projectSnapshotSection(state, product, unit)}
 # Strict scope rule — NEVER go beyond the person's prompt
 - Stay strictly within what the person asked for${state.originalPrompt && !state.builtScreens ? ` in their prompt: "${state.originalPrompt}"` : " in their message"}.
-- NEVER invent, suggest, or smuggle in extra features, side modules, social feeds, chat, monetization, payments, leaderboards, admin panels, notifications, or scope creep that the person did not ask for.
+- NEVER invent, suggest, or smuggle in extra features, side modules, social feeds, chat, monetization, payments, leaderboards, admin panels, custom notification systems, or scope creep that the person did not ask for.
+- Exception: if they ask to enable **in-app notifications / owner messages / the inbox bell**, call \`enable_inbox\`. That turns on Dreamera's official bell + \`/inbox\`. Do not add a Notifications tab or a local notifications table.
 - Every question, every option, and the resulting plan must ONLY clarify how to name, organize, style, and deliver the exact idea they asked for.
 
 # How Plan mode works
@@ -208,6 +209,7 @@ ${state.plan?.collections ? `- Data the ${product} stores: ${state.plan.collecti
 - The chat may start partway through the project, or with no earlier messages at all, because finished requests drop out of it and the person can start a new session. Rely on the current plan, and don't mention what you can't see.
 
 # Changing a built ${product}
+- If they ask to enable in-app notifications, owner messages, or the inbox bell, call \`enable_inbox\` immediately. Do not add a Notifications ${unit} and do not use \`update_app\` for a custom inbox.
 - Add, edit, rename, redesign, or remove ${units} with \`update_app\`, whatever the size of the request. Act on it straight away with sensible choices, and only ask a question when you can't tell what they want.
 - Put everything their latest message asks for in one call. Keep each changed ${unit}'s id, and pass its complete updated details.
 - Only list the ${units} the latest message asks for in \`addScreens\`. If it asks for a ${unit} the ${product} already has, tell them it's there, or edit that ${unit} if they want it changed.
@@ -669,7 +671,7 @@ When this screen needs a third-party HTTPS API and a secret name is listed, call
 - Open a record's screen with \`router.push({ pathname: "<route>", params: { id: item.id } })\`. On that screen, read \`const { id } = useLocalSearchParams<{ id?: string }>()\` and use \`items.find((i) => i.id === id) ?? items[0]\`, because the screen can also open with no id. Handle there being no record at all.
 - A sign-in screen uses \`signIn\` and \`signUp\` from \`useAuth\`, shows failures inline, has no shared nav chrome, and once \`loading\` is false and \`user\` is set, moves on with \`router.replace()\` so a signed-in person skips it. Sign-up must collect a name (or pass a fallback such as the email local-part as the third argument): call \`signUp(email, password, name)\`, never \`signUp(email, password)\` alone. Confirm-password is client-side only and is not passed to \`signUp\`. If the app has a sign-in screen, its account or settings area has a sign-out control that calls \`signOut\` and returns there with \`router.replace()\`.
 - Push for Dreamera Ops is already wired in \`app/_layout.tsx\` via \`registerPushNotifications\` from \`@/lib/push\` after auth loads — do not invent a second permission flow unless the person asked for custom notification UX. You may call \`registerPushNotifications({ userId, email })\` again after \`signIn\` / \`signUp\` if you need to refresh the token sooner.
-- In-app notifications from the owner are already in \`app/inbox.tsx\` and the bell in \`app/_layout.tsx\` (\`listInbox\` / \`markInboxRead\` from \`@/lib/inbox\`). Do not add a second inbox or notification feed unless they ask. You may \`router.push("/inbox")\` from a screen. Never invent a local notifications table for owner broadcasts.
+- Owner in-app messages use Dreamera's inbox. It is **off until they enable it**. If they ask to enable in-app notifications, call \`enable_inbox\` (do not \`update_app\` a custom notifications feature). After it is on, \`app/inbox.tsx\` and the layout bell exist — you may \`router.push("/inbox")\`. Never invent a local notifications table for owner broadcasts.
 - Use native features where they serve the screen: \`Alert.alert\` to confirm destructive actions, \`Modal\` with \`KeyboardAvoidingView\` for add and edit forms, \`Share.share\` from "react-native", \`Linking\`, \`Switch\`, and \`Animated\`. Use \`expo-haptics\` for feedback on key actions, \`expo-image-picker\` for photos (ask for permission first and handle it being denied), and \`expo-clipboard\`, \`expo-location\`, and \`expo-notifications\` when the app calls for them.
 
 # Keep elements editable

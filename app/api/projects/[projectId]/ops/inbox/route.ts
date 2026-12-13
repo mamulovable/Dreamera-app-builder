@@ -3,7 +3,7 @@ import { and, eq } from "drizzle-orm"
 
 import { db, projects } from "@/db"
 import { ensureProjectSchema } from "@/lib/db-schema"
-import { createInboxMessage, InboxOpsError } from "@/lib/ops/inbox"
+import { createInboxMessage, InboxOpsError, setProjectInboxEnabled } from "@/lib/ops/inbox"
 import { isPaidPlan } from "@/lib/plans"
 import { getCurrentUser } from "@/lib/session"
 
@@ -19,7 +19,7 @@ async function ownedProject(projectId: string) {
   if (!UUID_PATTERN.test(projectId)) return { failure: error("Project not found.", 404) }
   await ensureProjectSchema()
   const [project] = await db
-    .select({ id: projects.id })
+    .select()
     .from(projects)
     .where(and(eq(projects.id, projectId), eq(projects.userId, user.id)))
   if (!project) return { failure: error("Project not found.", 404) }
@@ -35,10 +35,27 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
   }
 
   const body = (await request.json().catch(() => null)) as {
+    action?: unknown
     title?: unknown
     body?: unknown
     confirm?: unknown
   } | null
+
+  if (body?.action === "enable") {
+    try {
+      const plan = await setProjectInboxEnabled(project, true)
+      return NextResponse.json({ inboxEnabled: Boolean(plan.inboxEnabled) })
+    } catch (cause) {
+      if (cause instanceof InboxOpsError) return error(cause.message, cause.status)
+      console.error("Enable inbox failed", cause)
+      return error("We couldn't enable the in-app inbox. Please try again.", 500)
+    }
+  }
+
+  if (!project.plan?.inboxEnabled) {
+    return error("Enable the in-app inbox first so the app has a bell. Ask the agent, or use Enable in App Ops.", 400)
+  }
+
   if (body?.confirm !== true) {
     return error("Confirm the notification before sending.", 400)
   }

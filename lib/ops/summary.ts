@@ -1,3 +1,6 @@
+import { eq } from "drizzle-orm"
+
+import { db, projects } from "@/db"
 import { getBackendStatus } from "@/lib/cloudhike/backend"
 import { countInboxMessages, listRecentInboxMessages } from "@/lib/ops/inbox"
 import { countPushDevices, listRecentPushCampaigns } from "@/lib/ops/push"
@@ -53,6 +56,8 @@ export type OpsSummary = {
     failed: number
     createdAt: string
   }[]
+  /** Bell + /inbox are in the generated app. Off until they enable it. */
+  inboxEnabled: boolean
   inboxCount: number
   inboxMessages: {
     id: string
@@ -109,14 +114,15 @@ export async function getOpsSummary(projectId: string, userId: number, plan: Pla
 
   const broadcastRecipients = users?.filter((row) => row.email).length ?? 0
 
-  const [pushDevices, pushCampaignRows, inboxCount, inboxRows] = paid
+  const [pushDevices, pushCampaignRows, inboxCount, inboxRows, projectRow] = paid
     ? await Promise.all([
         countPushDevices(projectId),
         listRecentPushCampaigns(projectId, 5),
         countInboxMessages(projectId),
         listRecentInboxMessages(projectId, 5),
+        db.select({ plan: projects.plan }).from(projects).where(eq(projects.id, projectId)).then((rows) => rows[0] ?? null),
       ])
-    : [0, [], 0, []]
+    : [0, [], 0, [], null]
 
   return {
     paid,
@@ -160,6 +166,7 @@ export async function getOpsSummary(projectId: string, userId: number, plan: Pla
       failed: row.failed,
       createdAt: row.createdAt.toISOString(),
     })),
+    inboxEnabled: Boolean(projectRow?.plan?.inboxEnabled),
     inboxCount,
     inboxMessages: inboxRows.map((row) => ({
       id: row.id,

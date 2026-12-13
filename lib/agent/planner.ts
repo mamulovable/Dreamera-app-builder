@@ -26,8 +26,9 @@ import type { ProjectRun } from "@/lib/agent/runs"
 import { BACKEND_SERVICES } from "@/lib/backend-protocol"
 import { screenLimitMessage } from "@/lib/billing/credits"
 import { getBackendStatus, setUpBackend } from "@/lib/cloudhike/backend"
-import { buildCost, PLANS } from "@/lib/plans"
+import { buildCost, isPaidPlan, PLANS } from "@/lib/plans"
 import { DocsFetchError, fetchPublicDocs } from "@/lib/fetch-docs"
+import { setProjectInboxEnabled } from "@/lib/ops/inbox"
 import { normalizeSecretName } from "@/lib/project-secrets"
 import { isPowerId, POWER_IDS } from "@/lib/powers/protocol"
 import { listPowerStatuses } from "@/lib/powers/store"
@@ -606,6 +607,37 @@ const fetchDocsSchema = z.object({
     .describe("Full https URL of official API docs, e.g. https://openweathermap.org/current or https://openrouter.ai/docs"),
 })
 
+const enableInbox = tool<z.ZodObject<Record<string, never>>, PlannerContext>({
+  name: "enable_inbox",
+  description:
+    "Turn on Dreamera's in-app inbox (bell + /inbox) so the owner can post from App Ops. Use when they ask to enable in-app notifications or owner messages. Do not add a Notifications tab or invent a local notifications table.",
+  parameters: z.object({}),
+  async execute(_input, runContext) {
+    const ctx = runContext!.context
+    if (isHtmlWebsite(ctx.platform)) {
+      return "In-app inbox is for Expo apps, not HTML sites."
+    }
+    if (!ctx.plan || ctx.builtScreens === 0) {
+      return "Build the app first, then call enable_inbox so the bell can be added."
+    }
+    if (!isPaidPlan(ctx.account.plan)) {
+      return "In-app inbox is on Starter and higher. Ask them to upgrade, then call enable_inbox again."
+    }
+    if (ctx.plan.inboxEnabled) {
+      return "In-app inbox is already on. The app has the bell and /inbox. They post from App Ops → In-app inbox. Do not add another notifications screen."
+    }
+    try {
+      const plan = await setProjectInboxEnabled(ctx.project, true)
+      ctx.plan = plan
+      ctx.project.plan = plan
+      ctx.run.emit({ type: "plan", plan })
+      return "In-app inbox is on. Preview now includes the bell and /inbox. Tell them to republish the native app if they already shipped one. They post messages from App Ops. Do not add a Notifications tab or a custom inbox."
+    } catch (error) {
+      return error instanceof Error ? error.message : "Couldn't enable the in-app inbox."
+    }
+  },
+})
+
 const fetchDocs = tool<typeof fetchDocsSchema, PlannerContext>({
   name: "fetch_docs",
   description:
@@ -648,6 +680,7 @@ function toolsForTurn(ctx: PlannerContext) {
       listSupabaseSecretsTool,
       requestSecret,
       fetchDocs,
+      enableInbox,
     ]
   }
   return [
@@ -661,6 +694,7 @@ function toolsForTurn(ctx: PlannerContext) {
     listSupabaseSecretsTool,
     requestSecret,
     fetchDocs,
+    enableInbox,
   ]
 }
 
@@ -677,6 +711,7 @@ const TOOL_STATUS: Record<string, string> = {
   request_secret: "Opening Supabase secret form…",
   list_powers: "Checking Powers…",
   request_power: "Opening Powers…",
+  enable_inbox: "Turning on the in-app inbox…",
   fetch_docs: "Reading API documentation…",
 }
 
