@@ -667,6 +667,41 @@ export const appPushCampaigns = pgTable(
   (table) => [index("app_push_campaigns_project_id_idx").on(table.projectId)]
 );
 
+/** Owner broadcasts that customers see inside the generated app (bell / inbox). */
+export const appInboxMessages = pgTable(
+  "app_inbox_messages",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    body: text("body").notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (table) => [index("app_inbox_messages_project_id_idx").on(table.projectId)]
+);
+
+/** Per-customer read state for in-app inbox messages. */
+export const appInboxReads = pgTable(
+  "app_inbox_reads",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    messageId: uuid("message_id")
+      .notNull()
+      .references(() => appInboxMessages.id, { onDelete: "cascade" }),
+    appUserId: text("app_user_id").notNull(),
+    readAt: timestamp("read_at").defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("app_inbox_reads_unique_idx").on(table.projectId, table.messageId, table.appUserId),
+    index("app_inbox_reads_project_id_idx").on(table.projectId),
+  ]
+);
+
 export type NewUser = typeof users.$inferInsert;
 export type Project = typeof projects.$inferSelect;
 export type ProjectAsset = typeof projectAssets.$inferSelect;
@@ -680,3 +715,4 @@ export type WebPublish = typeof webPublishes.$inferSelect;
 export type AdminAuditLog = typeof adminAuditLog.$inferSelect;
 export type AppPushToken = typeof appPushTokens.$inferSelect;
 export type AppPushCampaign = typeof appPushCampaigns.$inferSelect;
+export type AppInboxMessage = typeof appInboxMessages.$inferSelect;

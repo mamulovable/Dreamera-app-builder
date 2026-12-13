@@ -107,6 +107,46 @@ export function ensureProjectSchema() {
           ON "app_push_campaigns" ("project_id");
       `)
     )
+    .then(() =>
+      db.execute(sql`
+        CREATE TABLE IF NOT EXISTS "app_inbox_messages" (
+          "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+          "project_id" uuid NOT NULL REFERENCES "projects"("id") ON DELETE cascade,
+          "title" text NOT NULL,
+          "body" text NOT NULL,
+          "created_at" timestamp DEFAULT now() NOT NULL
+        );
+      `)
+    )
+    .then(() =>
+      db.execute(sql`
+        CREATE TABLE IF NOT EXISTS "app_inbox_reads" (
+          "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+          "project_id" uuid NOT NULL REFERENCES "projects"("id") ON DELETE cascade,
+          "message_id" uuid NOT NULL REFERENCES "app_inbox_messages"("id") ON DELETE cascade,
+          "app_user_id" text NOT NULL,
+          "read_at" timestamp DEFAULT now() NOT NULL
+        );
+      `)
+    )
+    .then(() =>
+      db.execute(sql`
+        CREATE INDEX IF NOT EXISTS "app_inbox_messages_project_id_idx"
+          ON "app_inbox_messages" ("project_id");
+      `)
+    )
+    .then(() =>
+      db.execute(sql`
+        CREATE UNIQUE INDEX IF NOT EXISTS "app_inbox_reads_unique_idx"
+          ON "app_inbox_reads" ("project_id", "message_id", "app_user_id");
+      `)
+    )
+    .then(() =>
+      db.execute(sql`
+        CREATE INDEX IF NOT EXISTS "app_inbox_reads_project_id_idx"
+          ON "app_inbox_reads" ("project_id");
+      `)
+    )
     .then(() => undefined)
     .catch((error) => {
       ensuring = null

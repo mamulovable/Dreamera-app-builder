@@ -1,6 +1,7 @@
 import { and, count, desc, eq, inArray } from "drizzle-orm"
 
 import { appPushCampaigns, appPushTokens, db } from "@/db"
+import { createInboxMessage } from "@/lib/ops/inbox"
 
 const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send"
 const PREVIEW_TOKEN = "preview-token"
@@ -196,8 +197,11 @@ export async function broadcastPush(
       failed: appPushCampaigns.failed,
     })
 
+  const inbox = await createInboxMessage(projectId, { title, body }).catch(() => null)
+
   return {
     campaignId: campaign.id,
+    inboxId: inbox?.id ?? null,
     total: campaign.total,
     accepted: campaign.accepted,
     failed: campaign.failed,

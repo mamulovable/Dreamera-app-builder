@@ -1,4 +1,5 @@
 import { getBackendStatus } from "@/lib/cloudhike/backend"
+import { countInboxMessages, listRecentInboxMessages } from "@/lib/ops/inbox"
 import { countPushDevices, listRecentPushCampaigns } from "@/lib/ops/push"
 import { isPaidPlan, type PlanId } from "@/lib/plans"
 import { getPowerRow } from "@/lib/powers/store"
@@ -52,6 +53,13 @@ export type OpsSummary = {
     failed: number
     createdAt: string
   }[]
+  inboxCount: number
+  inboxMessages: {
+    id: string
+    title: string
+    body: string
+    createdAt: string
+  }[]
 }
 
 /** Owner-facing snapshot for the App Ops dialog. Never returns secrets. */
@@ -77,7 +85,7 @@ export async function getOpsSummary(projectId: string, userId: number, plan: Pla
   let usersHint: string | null = null
 
   if (!paid) {
-    usersHint = "App Ops is on Starter and higher — manage customers, email, and push after you ship."
+    usersHint = "App Ops is on Starter and higher — manage customers, email, push, and in-app inbox after you ship."
   } else if (supabaseConnected && projectRef) {
     try {
       const listed = await listSupabaseAuthUsers(projectId, { page: 1, perPage: 50 })
@@ -101,9 +109,14 @@ export async function getOpsSummary(projectId: string, userId: number, plan: Pla
 
   const broadcastRecipients = users?.filter((row) => row.email).length ?? 0
 
-  const [pushDevices, pushCampaignRows] = paid
-    ? await Promise.all([countPushDevices(projectId), listRecentPushCampaigns(projectId, 5)])
-    : [0, []]
+  const [pushDevices, pushCampaignRows, inboxCount, inboxRows] = paid
+    ? await Promise.all([
+        countPushDevices(projectId),
+        listRecentPushCampaigns(projectId, 5),
+        countInboxMessages(projectId),
+        listRecentInboxMessages(projectId, 5),
+      ])
+    : [0, [], 0, []]
 
   return {
     paid,
@@ -145,6 +158,13 @@ export async function getOpsSummary(projectId: string, userId: number, plan: Pla
       total: row.total,
       accepted: row.accepted,
       failed: row.failed,
+      createdAt: row.createdAt.toISOString(),
+    })),
+    inboxCount,
+    inboxMessages: inboxRows.map((row) => ({
+      id: row.id,
+      title: row.title,
+      body: row.body,
       createdAt: row.createdAt.toISOString(),
     })),
   }

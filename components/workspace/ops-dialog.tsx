@@ -55,6 +55,12 @@ export function OpsDialog({
   const [pushing, setPushing] = React.useState(false)
   const [pushResult, setPushResult] = React.useState<string | null>(null)
   const [pushError, setPushError] = React.useState<string | null>(null)
+  const [inboxTitle, setInboxTitle] = React.useState("")
+  const [inboxBody, setInboxBody] = React.useState("")
+  const [confirmInbox, setConfirmInbox] = React.useState(false)
+  const [inboxSending, setInboxSending] = React.useState(false)
+  const [inboxResult, setInboxResult] = React.useState<string | null>(null)
+  const [inboxError, setInboxError] = React.useState<string | null>(null)
 
   const load = React.useCallback(async () => {
     setLoading(true)
@@ -78,6 +84,9 @@ export function OpsDialog({
     setPushResult(null)
     setPushError(null)
     setConfirmPush(false)
+    setInboxResult(null)
+    setInboxError(null)
+    setConfirmInbox(false)
     void load()
   }, [open, load])
 
@@ -123,8 +132,30 @@ export function OpsDialog({
     setPushTitle("")
     setPushBody("")
     setPushResult(
-      `Accepted ${payload.accepted} of ${payload.total}${payload.failed ? ` (${payload.failed} failed)` : ""}.`
+      `Accepted ${payload.accepted} of ${payload.total}${payload.failed ? ` (${payload.failed} failed)` : ""}. Also posted in the app inbox.`
     )
+    void load()
+  }
+
+  async function sendInbox() {
+    setInboxSending(true)
+    setInboxError(null)
+    setInboxResult(null)
+    const response = await fetch(`/api/projects/${projectId}/ops/inbox`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title: inboxTitle, body: inboxBody, confirm: true }),
+    }).catch(() => null)
+    const payload = await response?.json().catch(() => null)
+    setInboxSending(false)
+    if (!response?.ok) {
+      setInboxError(payload?.error ?? "Couldn't post that in-app notification.")
+      return
+    }
+    setConfirmInbox(false)
+    setInboxTitle("")
+    setInboxBody("")
+    setInboxResult("Posted to the in-app inbox. Customers see it when they open the app.")
     void load()
   }
 
@@ -137,7 +168,7 @@ export function OpsDialog({
           </span>
           <div className="min-w-0 space-y-0.5">
             <DialogTitle className="text-base font-semibold tracking-tight">App Ops</DialogTitle>
-            <DialogDescription>Live site, customers, email, and push — on Starter and up.</DialogDescription>
+            <DialogDescription>Live site, customers, email, in-app inbox, and push — on Starter and up.</DialogDescription>
           </div>
         </DialogHeader>
 
@@ -388,11 +419,79 @@ export function OpsDialog({
             </section>
 
             <section className="space-y-2">
+              <h3 className="text-sm font-medium">In-app inbox</h3>
+              <div className="space-y-3 rounded-2xl border border-border/60 px-3 py-3">
+                <p className="text-xs text-muted-foreground">
+                  Shows in the app bell — works even if nobody allowed phone push yet. {ops.inboxCount} posted so
+                  far.
+                </p>
+                <Input
+                  value={inboxTitle}
+                  onChange={(event) => setInboxTitle(event.target.value)}
+                  placeholder="Title"
+                  className="h-10 rounded-full px-4"
+                  maxLength={120}
+                />
+                <textarea
+                  value={inboxBody}
+                  onChange={(event) => setInboxBody(event.target.value)}
+                  placeholder="Message customers see in the app…"
+                  rows={3}
+                  className="w-full resize-y rounded-2xl border border-border/60 bg-background px-3 py-2 text-sm outline-none focus-visible:border-brand"
+                  maxLength={2000}
+                />
+                <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <input
+                    type="checkbox"
+                    checked={confirmInbox}
+                    onChange={(event) => setConfirmInbox(event.target.checked)}
+                    className="accent-brand"
+                  />
+                  I confirm posting this in the app
+                </label>
+                {inboxError && (
+                  <p role="alert" className="text-xs text-destructive">
+                    {inboxError}
+                  </p>
+                )}
+                {inboxResult && (
+                  <p role="status" className="text-xs text-emerald-700">
+                    {inboxResult}
+                  </p>
+                )}
+                <Button
+                  className="h-10 w-full rounded-full"
+                  disabled={inboxSending || !confirmInbox || !inboxTitle.trim() || !inboxBody.trim()}
+                  onClick={() => void sendInbox()}
+                >
+                  {inboxSending ? <Loader2Icon className="animate-spin" /> : <BellIcon />}
+                  {inboxSending ? "Posting…" : "Post in app"}
+                </Button>
+                {ops.inboxMessages.length > 0 && (
+                  <div className="space-y-1.5 border-t border-border/50 pt-3">
+                    <p className="text-xs font-medium text-muted-foreground">Recent in-app</p>
+                    <ul className="max-h-28 space-y-1 overflow-y-auto">
+                      {ops.inboxMessages.map((message) => (
+                        <li key={message.id} className="rounded-xl px-2 py-1.5 text-xs">
+                          <p className="truncate font-medium">{message.title}</p>
+                          <p className="text-muted-foreground">
+                            {formatDistanceToNow(new Date(message.createdAt), { addSuffix: true })}
+                          </p>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+            </section>
+
+            <section className="space-y-2">
               <h3 className="text-sm font-medium">Push customers</h3>
               <div className="space-y-3 rounded-2xl border border-border/60 px-3 py-3">
                 <p className="text-xs text-muted-foreground">
                   {ops.pushDevices} device{ops.pushDevices === 1 ? "" : "s"} with notifications on. Needs a native
-                  install (APK/IPA), Allow on the phone, then open the app once.
+                  install (APK/IPA), Allow on the phone, then open the app once. Each send also posts to the in-app
+                  inbox.
                 </p>
                 <Input
                   value={pushTitle}
