@@ -318,6 +318,14 @@ let clipboard = ""
 
 export const expoModules: Record<string, Record<string, unknown>> = {
   "expo-status-bar": { StatusBar: () => null, setStatusBarStyle() {}, setStatusBarHidden() {} },
+  "expo-constants": {
+    default: {
+      easConfig: null,
+      expoConfig: { extra: {} },
+    },
+    easConfig: null,
+    expoConfig: { extra: {} },
+  },
   "expo-linear-gradient": { LinearGradient },
   "expo-haptics": {
     impactAsync: async () => {},

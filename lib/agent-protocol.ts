@@ -110,6 +110,8 @@ export type AppPlan = {
   approved?: boolean
   /** Website v2 only. The shared stylesheet and script every page uses. */
   site?: { css: string; js: string }
+  /** When true, generated apps include the Ops in-app inbox (bell + /inbox). Off until they enable it. */
+  inboxEnabled?: boolean
 }
 
 /** Where a Website v2 page lives. The first page is the site entry. */

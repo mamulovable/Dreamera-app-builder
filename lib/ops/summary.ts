@@ -1,4 +1,9 @@
+import { eq } from "drizzle-orm"
+
+import { db, projects } from "@/db"
 import { getBackendStatus } from "@/lib/cloudhike/backend"
+import { countInboxMessages, listRecentInboxMessages } from "@/lib/ops/inbox"
+import { countPushDevices, listRecentPushCampaigns } from "@/lib/ops/push"
 import { isPaidPlan, type PlanId } from "@/lib/plans"
 import { getPowerRow } from "@/lib/powers/store"
 import { listSupabaseAuthUsers, supabaseAuthUsersDashboardUrl } from "@/lib/powers/supabase/management"
@@ -39,6 +44,27 @@ export type OpsSummary = {
   usersHint: string | null
   /** How many emails a Starter+ broadcast can target right now. */
   broadcastRecipients: number
+  /** Devices that registered an Expo push token. */
+  pushDevices: number
+  /** Recent Ops push campaigns for tracking in Dreamera. */
+  pushCampaigns: {
+    id: string
+    title: string
+    body: string
+    total: number
+    accepted: number
+    failed: number
+    createdAt: string
+  }[]
+  /** Bell + /inbox are in the generated app. Off until they enable it. */
+  inboxEnabled: boolean
+  inboxCount: number
+  inboxMessages: {
+    id: string
+    title: string
+    body: string
+    createdAt: string
+  }[]
 }
 
 /** Owner-facing snapshot for the App Ops dialog. Never returns secrets. */
@@ -64,7 +90,7 @@ export async function getOpsSummary(projectId: string, userId: number, plan: Pla
   let usersHint: string | null = null
 
   if (!paid) {
-    usersHint = "App Ops is on Starter and higher — manage customers and email them after you ship."
+    usersHint = "App Ops is on Starter and higher — manage customers, email, push, and in-app inbox after you ship."
   } else if (supabaseConnected && projectRef) {
     try {
       const listed = await listSupabaseAuthUsers(projectId, { page: 1, perPage: 50 })
@@ -87,6 +113,16 @@ export async function getOpsSummary(projectId: string, userId: number, plan: Pla
   }
 
   const broadcastRecipients = users?.filter((row) => row.email).length ?? 0
+
+  const [pushDevices, pushCampaignRows, inboxCount, inboxRows, projectRow] = paid
+    ? await Promise.all([
+        countPushDevices(projectId),
+        listRecentPushCampaigns(projectId, 5),
+        countInboxMessages(projectId),
+        listRecentInboxMessages(projectId, 5),
+        db.select({ plan: projects.plan }).from(projects).where(eq(projects.id, projectId)).then((rows) => rows[0] ?? null),
+      ])
+    : [0, [], 0, [], null]
 
   return {
     paid,
@@ -120,5 +156,23 @@ export async function getOpsSummary(projectId: string, userId: number, plan: Pla
     usersError,
     usersHint,
     broadcastRecipients,
+    pushDevices,
+    pushCampaigns: pushCampaignRows.map((row) => ({
+      id: row.id,
+      title: row.title,
+      body: row.body,
+      total: row.total,
+      accepted: row.accepted,
+      failed: row.failed,
+      createdAt: row.createdAt.toISOString(),
+    })),
+    inboxEnabled: Boolean(projectRow?.plan?.inboxEnabled),
+    inboxCount,
+    inboxMessages: inboxRows.map((row) => ({
+      id: row.id,
+      title: row.title,
+      body: row.body,
+      createdAt: row.createdAt.toISOString(),
+    })),
   }
 }

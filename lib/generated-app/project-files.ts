@@ -35,6 +35,8 @@ export const ALLOWED_PROJECT_MODULES = [
   "@/lib/ai",
   "@/lib/external",
   "@/lib/powers",
+  "@/lib/push",
+  "@/lib/inbox",
 ] as const
 
 /** Project modules shared components may import. Screens hand them their data, so they can't reach the backend. */
@@ -43,13 +45,26 @@ export const ALLOWED_COMPONENT_MODULES = ["@/theme", "@/data/schema", "@/lib/lay
 /** Width, in points, where a website swaps the desktop header for a menu and stacks its sections. */
 export const SITE_COMPACT_WIDTH = 840
 
-const LAYOUT_FILE = `import { Stack } from "expo-router";
+const LAYOUT_FILE = `import { useEffect } from "react";
+import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
+import { useAuth } from "@/lib/backend";
+import { registerPushNotifications } from "@/lib/push";
 import { colors, statusBarStyle } from "@/theme";
 
 export default function RootLayout() {
+  const { user, loading } = useAuth();
+
+  useEffect(() => {
+    if (loading) return;
+    void registerPushNotifications({
+      userId: user?.id != null ? String(user.id) : null,
+      email: user?.email ?? null,
+    });
+  }, [loading, user?.id, user?.email]);
+
   return (
     <SafeAreaProvider>
       <StatusBar style={statusBarStyle} />
@@ -57,6 +72,113 @@ export default function RootLayout() {
     </SafeAreaProvider>
   );
 }
+`
+
+const LAYOUT_WITH_INBOX_FILE = `import { Ionicons } from "@expo/vector-icons";
+import { router, Stack, usePathname } from "expo-router";
+import { useEffect, useState } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { StatusBar } from "expo-status-bar";
+import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
+
+import { useAuth } from "@/lib/backend";
+import { listInbox } from "@/lib/inbox";
+import { registerPushNotifications } from "@/lib/push";
+import { colors, statusBarStyle } from "@/theme";
+
+function InboxBell() {
+  const { user, loading } = useAuth();
+  const pathname = usePathname();
+  const insets = useSafeAreaInsets();
+  const [unread, setUnread] = useState(0);
+
+  useEffect(() => {
+    if (loading) return;
+    let active = true;
+    const load = () => {
+      void listInbox(user?.id ?? null).then((data) => {
+        if (active) setUnread(data.unread);
+      });
+    };
+    load();
+    const timer = setInterval(load, 20_000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [loading, user?.id, pathname]);
+
+  if (pathname === "/inbox") return null;
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Notifications"
+      onPress={() => router.push("/inbox")}
+      style={[styles.bell, { top: Math.max(insets.top, 8) + 4 }]}
+    >
+      <Ionicons name="notifications-outline" size={22} color={colors.text} />
+      {unread > 0 ? (
+        <View style={styles.badge}>
+          <Text style={styles.badgeText}>{unread > 9 ? "9+" : String(unread)}</Text>
+        </View>
+      ) : null}
+    </Pressable>
+  );
+}
+
+export default function RootLayout() {
+  const { user, loading } = useAuth();
+
+  useEffect(() => {
+    if (loading) return;
+    void registerPushNotifications({
+      userId: user?.id != null ? String(user.id) : null,
+      email: user?.email ?? null,
+    });
+  }, [loading, user?.id, user?.email]);
+
+  return (
+    <SafeAreaProvider>
+      <StatusBar style={statusBarStyle} />
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }} />
+      <InboxBell />
+    </SafeAreaProvider>
+  );
+}
+
+const styles = StyleSheet.create({
+  bell: {
+    position: "absolute",
+    right: 16,
+    zIndex: 40,
+    height: 40,
+    width: 40,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 20,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  badge: {
+    position: "absolute",
+    top: 4,
+    right: 4,
+    minWidth: 16,
+    height: 16,
+    paddingHorizontal: 3,
+    borderRadius: 8,
+    backgroundColor: colors.primary,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  badgeText: {
+    color: "#fff",
+    fontSize: 10,
+    fontWeight: "700",
+  },
+});
 `
 
 /** Shared top-level routes for the generated Tabs shell. */
@@ -1102,6 +1224,199 @@ function externalClientSource(_projectId: string | null | undefined) {
 `
 }
 
+/** Registers the device for Dreamera Ops push (Expo). No-ops on web / denied permission / preview. */
+function pushClientSource(projectId: string | null | undefined) {
+  const origin = (process.env.NEXT_PUBLIC_APP_URL ?? "").replace(/\/$/, "")
+  const registerUrl = projectId && origin ? `${origin}/api/apps/${projectId}/push/register` : ""
+  return `import { Platform } from "react-native";
+import Constants from "expo-constants";
+import * as Notifications from "expo-notifications";
+
+const registerUrl = ${JSON.stringify(registerUrl)};
+
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowAlert: true,
+    shouldPlaySound: true,
+    shouldSetBadge: false,
+    shouldShowBanner: true,
+    shouldShowList: true,
+  }),
+});
+
+/**
+ * Ask for notification permission (OS dialog), then save the Expo push token with Dreamera.
+ * Safe to call often — returns quietly when web, denied, or preview.
+ */
+export async function registerPushNotifications(input?: {
+  userId?: string | null;
+  email?: string | null;
+}) {
+  if (!registerUrl) return { ok: false as const, reason: "unavailable" as const };
+  if (Platform.OS === "web") return { ok: false as const, reason: "web" as const };
+
+  const current = await Notifications.getPermissionsAsync();
+  let status = current.status;
+  if (status !== "granted") {
+    const asked = await Notifications.requestPermissionsAsync();
+    status = asked.status;
+  }
+  if (status !== "granted") return { ok: false as const, reason: "denied" as const };
+
+  const projectId =
+    Constants.easConfig?.projectId ??
+    (Constants.expoConfig?.extra as { eas?: { projectId?: string } } | undefined)?.eas?.projectId;
+
+  const push = await Notifications.getExpoPushTokenAsync(
+    projectId ? { projectId } : undefined
+  ).catch(() => null);
+  const token = push?.data?.trim() ?? "";
+  if (!token || token === "preview-token") {
+    return { ok: false as const, reason: "no-token" as const };
+  }
+
+  const response = await fetch(registerUrl, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      token,
+      userId: input?.userId ?? null,
+      email: input?.email ?? null,
+      platform: Platform.OS,
+    }),
+  }).catch(() => null);
+  if (!response?.ok) return { ok: false as const, reason: "register-failed" as const };
+  return { ok: true as const, token };
+}
+`
+}
+
+/** In-app inbox from Dreamera Ops (bell in root layout). */
+function inboxClientSource(projectId: string | null | undefined) {
+  const origin = (process.env.NEXT_PUBLIC_APP_URL ?? "").replace(/\/$/, "")
+  const base = projectId && origin ? `${origin}/api/apps/${projectId}/inbox` : ""
+  return `export type InboxMessage = {
+  id: string;
+  title: string;
+  body: string;
+  createdAt: string;
+  read: boolean;
+};
+
+const inboxUrl = ${JSON.stringify(base)};
+
+export async function listInbox(userId?: string | null) {
+  if (!inboxUrl) return { messages: [] as InboxMessage[], unread: 0 };
+  const query = userId ? "?userId=" + encodeURIComponent(userId) : "";
+  const response = await fetch(inboxUrl + query).catch(() => null);
+  const data = await response?.json().catch(() => null);
+  const messages = Array.isArray(data?.messages) ? (data.messages as InboxMessage[]) : [];
+  const unread = typeof data?.unread === "number" ? data.unread : messages.filter((row) => !row.read).length;
+  return { messages, unread };
+}
+
+export async function markInboxRead(messageId: string, userId: string) {
+  if (!inboxUrl) return { ok: false as const };
+  const response = await fetch(inboxUrl, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ messageId, userId }),
+  }).catch(() => null);
+  if (!response?.ok) return { ok: false as const };
+  return { ok: true as const };
+}
+`
+}
+
+const INBOX_SCREEN_FILE = `import { Ionicons } from "@expo/vector-icons";
+import { router } from "expo-router";
+import { useCallback, useEffect, useState } from "react";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+
+import { useAuth } from "@/lib/backend";
+import { listInbox, markInboxRead, type InboxMessage } from "@/lib/inbox";
+import { colors } from "@/theme";
+
+export default function InboxScreen() {
+  const { user } = useAuth();
+  const [messages, setMessages] = useState<InboxMessage[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const load = useCallback(async () => {
+    const data = await listInbox(user?.id ?? null);
+    setMessages(data.messages);
+    setLoading(false);
+  }, [user?.id]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function open(message: InboxMessage) {
+    if (user?.id && !message.read) {
+      await markInboxRead(message.id, user.id);
+      setMessages((current) => current.map((row) => (row.id === message.id ? { ...row, read: true } : row)));
+    }
+  }
+
+  return (
+    <SafeAreaView style={styles.safe}>
+      <View style={styles.header}>
+        <Pressable accessibilityRole="button" onPress={() => router.back()} style={styles.back}>
+          <Ionicons name="chevron-back" size={22} color={colors.text} />
+        </Pressable>
+        <Text style={styles.title}>Notifications</Text>
+      </View>
+      <ScrollView contentContainerStyle={styles.list}>
+        {loading ? (
+          <Text style={styles.muted}>Loading…</Text>
+        ) : messages.length === 0 ? (
+          <View style={styles.empty}>
+            <Ionicons name="notifications-outline" size={36} color={colors.textMuted} />
+            <Text style={styles.emptyTitle}>No notifications yet</Text>
+            <Text style={styles.muted}>Updates from the app owner show up here.</Text>
+          </View>
+        ) : (
+          messages.map((message) => (
+            <Pressable key={message.id} onPress={() => void open(message)} style={styles.card}>
+              <View style={styles.cardTop}>
+                <Text style={styles.cardTitle}>{message.title}</Text>
+                {!message.read ? <View style={styles.dot} /> : null}
+              </View>
+              <Text style={styles.cardBody}>{message.body}</Text>
+            </Pressable>
+          ))
+        )}
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safe: { flex: 1, backgroundColor: colors.background },
+  header: { flexDirection: "row", alignItems: "center", paddingHorizontal: 8, paddingBottom: 8 },
+  back: { height: 40, width: 40, alignItems: "center", justifyContent: "center" },
+  title: { fontSize: 20, fontWeight: "700", color: colors.text },
+  list: { padding: 16, gap: 12, paddingBottom: 40 },
+  muted: { color: colors.textMuted, fontSize: 14, textAlign: "center" },
+  empty: { alignItems: "center", gap: 8, paddingTop: 48 },
+  emptyTitle: { fontSize: 16, fontWeight: "600", color: colors.text },
+  card: {
+    backgroundColor: colors.surface,
+    borderColor: colors.border,
+    borderWidth: 1,
+    borderRadius: 16,
+    padding: 14,
+    gap: 6,
+  },
+  cardTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
+  cardTitle: { flex: 1, fontSize: 16, fontWeight: "600", color: colors.text },
+  cardBody: { fontSize: 14, color: colors.textMuted, lineHeight: 20 },
+  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.primary },
+});
+`
+
 /** The shared files for a plan. Plans built before themes existed have none of the themed ones. */
 export function generatedAppFiles(plan: AppPlan | null, ai?: GeneratedAi | null): PreviewFile[] {
   if (plan?.site?.css && plan.site.js) {
@@ -1112,7 +1427,7 @@ export function generatedAppFiles(plan: AppPlan | null, ai?: GeneratedAi | null)
   }
   if (!plan?.themePackage || !plan.collections) return []
   return [
-    { path: "app/_layout.tsx", code: LAYOUT_FILE },
+    { path: "app/_layout.tsx", code: plan.inboxEnabled ? LAYOUT_WITH_INBOX_FILE : LAYOUT_FILE },
     ...(hasSharedShell(plan) ? [{ path: "app/(tabs)/_layout.tsx", code: shellLayoutFile(plan) }] : []),
     { path: "theme/index.ts", code: THEME_INDEX_FILE },
     { path: "theme/themes.ts", code: themesFile(plan.themePackage) },
@@ -1129,6 +1444,13 @@ export function generatedAppFiles(plan: AppPlan | null, ai?: GeneratedAi | null)
     { path: "lib/ai.ts", code: aiClientSource(aiRuntimeConfig(ai)) },
     { path: "lib/external.ts", code: externalClientSource(ai?.projectId) },
     { path: "lib/powers.ts", code: powersClientSource(ai?.projectId) },
+    { path: "lib/push.ts", code: pushClientSource(ai?.projectId) },
+    ...(plan.inboxEnabled
+      ? [
+          { path: "lib/inbox.ts", code: inboxClientSource(ai?.projectId) },
+          { path: "app/inbox.tsx", code: INBOX_SCREEN_FILE },
+        ]
+      : []),
     ...(plan.components ?? []).map((component) => ({ path: componentFilePath(component.name), code: component.code })),
   ]
 }
