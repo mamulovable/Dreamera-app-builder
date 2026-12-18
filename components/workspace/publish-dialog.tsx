@@ -177,7 +177,7 @@ export function PublishDialog({
             </DialogTitle>
             <DialogDescription>
               {isHtmlWebsite(platform)
-                ? "Website v2 is a folder of HTML, CSS, and JavaScript."
+                ? "Website exports as a folder of HTML, CSS, and JavaScript."
                 : platform === "web"
                   ? "Deploy your website to Expo Hosting. You can close this while it runs."
                   : "Put your app on the web, or build it for the app stores. You can close this while it runs."}

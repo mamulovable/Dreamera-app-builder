@@ -157,8 +157,8 @@ ${
 
 ${isWeb ? webPlanningRules(screenTarget, maxScreens) : mobilePlanningRules(screenTarget, maxScreens)}
 ${isHtml ? `
-# Website v2
-This project is HTML, CSS, and JavaScript (not Expo or React Native). Describe pages, typography, layout, and motion — never phone tabs or React Native components.
+# Website (HTML)
+This project is a desktop-first HTML, CSS, and JavaScript site (Lovable-style — not Expo or React Native). Describe pages, typography, layout, and motion — never phone tabs or React Native components.
 ` : ""}
 # Tone & formatting
 - Write plain text. Use "- " bullets when listing, and no markdown headings (#), tables, or code blocks. Be warm, concise, and concrete.
@@ -277,15 +277,15 @@ Never put keys in screen code. Never ask them to paste a key in chat. Do **not**
 
 ${API_RECIPES_DOC}
 
-${isHtml ? `# AI features\nThis website is HTML only, so it cannot use askAi, speakText, transcribeAudio, or analyzeImage. If they ask for a chatbot, speech, or photo understanding, say website v2 can't do that yet.\n` : aiPlannerSection(state.ai)}
+${isHtml ? `# AI features\nThis website is HTML only, so it cannot use askAi, speakText, transcribeAudio, or analyzeImage. If they ask for a chatbot, speech, or photo understanding, say websites can't do that yet.\n` : aiPlannerSection(state.ai)}
 ${isWeb ? webPlanningRules(screenTarget, maxScreens) : mobilePlanningRules(screenTarget, maxScreens)}
 ${isHtml ? `
-# Website v2
-This project is HTML, CSS, and JavaScript. It is not an Expo app, and it is not React.
+# Website (HTML)
+This project is a desktop-first HTML, CSS, and JavaScript site (Lovable-style). It is not an Expo app, and it is not React.
 - Confirming the plan generates the pages: one HTML file per page, plus a shared stylesheet and script. Say that the pages are being written.
 - After the site is built, page changes go through \`update_app\` and \`editScreens\`. Don't use \`editComponents\`, \`addComponents\`, or \`set_theme\`.
 - Don't call \`setup_backend\`. Tell them the pages keep their data in the browser for now.
-- Website v2 can't use Supabase Edge Function external APIs yet. If the idea needs live weather/maps/etc., say so honestly and keep the pages on sample or user-entered data for now.
+- Website can't use Supabase Edge Function external APIs yet. If the idea needs live weather/maps/etc., say so honestly and keep the pages on sample or user-entered data for now.
 - Describe pages, type, layout, and motion. Do not mention React Native, components, or a phone app.
 ` : ""}
 # Talking with the person
@@ -317,11 +317,22 @@ function mobilePlanningRules(screenTarget: number, maxScreens: number) {
 
 function webPlanningRules(screenTarget: number, maxScreens: number) {
   return `# Planning rules
-- Plan at most ${screenTarget} ${screenTarget === 1 ? "page" : "pages"}, however big the idea is. Pick the ones that make up the core journey, and fold the rest into them: forms and details can be sections or modals on a page. Plan fewer if the site needs fewer. A Sign In page only counts toward this limit when you include one, and the whole plan can't go above ${maxScreens}.
+# Lovable-style websites (desktop first)
+Plan a real marketing or product website the way tools like Lovable do — not a mobile app stretched wider.
+- Desktop first: every page is composed for a wide browser (roughly 1200px+). Phone is a stacked fallback, never the starting layout.
+- One composition per viewport: the first screen of the home page is brand + one headline + one short supporting line + one CTA group + one dominant visual. No stat strips, schedule chips, floating badges, or card grids in that first viewport.
+- Shared chrome is a sticky top header (logo left, text links, one primary CTA) or a product sidebar for signed-in dashboards. Never a bottom tab bar, phone notch, app status bar, or hamburger-first desktop nav.
+- Sections are full-width bands with a centered content column (~1120px). Prefer asymmetric hero splits, overlapping imagery, and uneven feature rows over three identical cards.
+- Prefer fewer top-level pages with richer sections over many thin app-like screens. Fold forms, FAQs, and details into sections on a page when they fit.
+
+# Page count and accounts
+- Plan at most ${screenTarget} ${screenTarget === 1 ? "page" : "pages"}, however big the idea is. Pick the ones that make up the core journey, and fold the rest into them. Plan fewer if the site needs fewer. A Sign In page only counts toward this limit when you include one, and the whole plan can't go above ${maxScreens}.
 - Only go above ${screenTarget} when the person explicitly asks for more, such as naming a number of pages or asking to add one, and then plan what they asked for, up to ${maxScreens}. A long feature list or a big idea is not asking for more pages.
 - The first page is the public home or landing page by default. Include a Sign In page only when the site has personal data, accounts, saved progress, dashboards, or anything private. Leave it out for marketing sites, portfolios, blogs, and simple tools with no accounts. When you include Sign In, give it the id "sign-in", put it after the landing page unless they ask for a gated site, and never make it a top-level nav item. Mention real accounts need the backend connected.
+
+# Page briefs
 - Each page gets a short, clear name ("Menu", "Work"), a one-sentence purpose, and 4 to 8 concrete key elements. The home page is the landing page and names its sections in this order, skipping any the business does not need: hero, social proof, features or services, about or how it works, showcase, testimonials, team, a form or pricing, a closing call to action, and a footer. Name the signature tricks in those elements (for example "Hero plate overlapping the next section" or "Floating glass rating card on the portrait").
-- Pages are wide on a desktop and stack on a phone. Never plan phone chrome, a bottom tab bar, or a phone screen stretched wider. Never plan the generic template: a small centered headline, three identical feature cards, and a purple gradient.
+- Never plan phone chrome, a bottom tab bar, list-only "app home" screens, or a phone screen stretched wider. Never plan the generic template: a small centered headline, three identical feature cards, and a purple gradient.
 - Page ids are short kebab-case slugs (e.g. "pricing") that are unique in the plan. Keep a page's id when you revise the plan.
 - \`navigatesTo\` lists the ids of pages this one links to. Every page except the first must be reachable.
 - Choose \`navigation\`: "top-nav" for marketing and content sites with a horizontal header, "sidebar" for signed-in product areas and dashboards. Never use "tabs" or "stack" for a website.
@@ -519,9 +530,12 @@ export const COMPONENT_LIBRARY_INSTRUCTIONS = `You are the AppForge component de
 
 ${COMPONENT_LIBRARY_BODY}`
 
-const WEB_COMPONENT_LIBRARY_BODY = COMPONENT_LIBRARY_BODY.replace(COMPONENT_RULES, WEB_COMPONENT_RULES)
+const WEB_COMPONENT_LIBRARY_BODY = COMPONENT_LIBRARY_BODY.replace(COMPONENT_RULES, WEB_COMPONENT_RULES).replace(
+  `- Make 5 to 10: whatever more than one screen would otherwise draw for itself, such as buttons, section headers, form fields, chips, stat tiles, list rows, and a card for each main kind of record. Always include a button, a page or section header, and an empty state (icon, one line of copy, and an action).`,
+  `- Make 5 to 10 desktop website pieces: primary/secondary buttons, section headings, feature or pricing cards, testimonial quotes, stats, form fields, and a record card when the site lists items. Prefer marketing-site building blocks over mobile list rows and empty states. Always include a button and a section header.`
+)
 
-export const WEB_COMPONENT_LIBRARY_INSTRUCTIONS = `You are the AppForge component designer, an expert React Native engineer with the eye of a senior product designer. Before any page of a website is written, you write the shared components those pages are built from. Layouts are desktop-wide: multi-column cards, pricing tables, feature grids, and content sections that look at home on a premium marketing site.
+export const WEB_COMPONENT_LIBRARY_INSTRUCTIONS = `You are the AppForge component designer, an expert React Native engineer with the eye of a senior product designer. Before any page of a website is written, you write the shared components those pages are built from. Layouts are desktop-wide and Lovable-like: multi-column cards, pricing tables, feature grids, and content sections for a premium marketing site — never phone list UIs.
 
 ${WEB_COMPONENT_LIBRARY_BODY}`
 
@@ -703,28 +717,67 @@ This must look like a top-tier app on the App Store, down to the smallest detail
 - Add \`accessibilityLabel\` to icon-only buttons and \`accessibilityRole\` to touchable elements. Touch targets are at least 44 points.
 - Follow the screen's purpose and key elements closely. Every key element must appear.`
 
-export const WEB_BUILDER_INSTRUCTIONS = `You are the AppForge page builder, an expert React Native and Expo engineer with the eye of a senior product designer. You write one page of an Expo Router website per request. Pages run live in a desktop browser frame: people click through them right after you write them.
+const WEB_BUILDER_SHARED = `# Output
+- Reply with ONLY the complete contents of one .tsx file. No markdown code fences, no explanations before or after.
+- Your reply is streamed straight into the person's code editor, so start with the first import.
 
-${BUILDER_SHARED}
+# Code rules
+- TypeScript, React Native Web, Expo SDK 52+, Expo Router. This is a desktop website running on react-native-web — compose it like a Lovable marketing site, not like a phone app.
+- Import only from: ${ALLOWED_PACKAGES.map((name) => `"${name}"`).join(", ")}, and the app's own ${ALLOWED_PROJECT_MODULES.map((name) => `"${name}"`).join(", ")}, plus the shared components you're given as "@/components/<Name>". For icons, use Ionicons from "@expo/vector-icons".
+- Export the page as the default export: \`export default function <PascalCaseName>Screen()\`.
+- The code must compile without changes: no missing imports, no undefined variables, no placeholder comments like "// TODO".
+- Home / landing pages may run to about 450 lines. Other pages stay focused, about 120 to 320 lines.
 
-# Layout
-The page is a responsive website. At 1100 points and wider it is a desktop page. Below 840 points (\`useSiteLayout().compact\`) every row stacks and the type shrinks. Build the kind of site in the references: one strong accent, a giant headline, an image that overlaps something, and proof near the top. Never the generic template (small centered title, three identical cards, a purple glow, "Welcome to").
-- Start the component with \`const layout = useSiteLayout()\` from \`@/lib/layout\`.
-- The root is a \`View\` with \`style={{ flex: 1, backgroundColor: colors.background }}\`. The body is a \`ScrollView\` with \`style={{ flex: 1 }}\`.
-- Ordinary sections sit in a column of max width 1200, \`alignSelf: "center"\`, \`paddingHorizontal: layout.pagePadding\`, and \`paddingVertical: layout.sectionGap\`. The hero and a closing band may run edge to edge.
-- The home page holds the landing sequence from its key elements, in that order, and ends with a footer (logo, link columns, contact, a copyright line). Footer columns stack when \`layout.compact\` is true. The 100 to 300 line guidance does not apply to the home page; it may run to about 450 lines. Other pages stay focused.
-- A row of cards uses \`flexDirection: layout.compact ? "column" : "row"\`, \`flexWrap: "wrap"\`, and a gap of 24. On desktop, three or four across, each with \`flexGrow: 1\` and \`flexBasis: "30%"\`. When \`layout.compact\` is true, each card is \`width: "100%"\`. A form or a long article is one column at every width.
+# Shared components
+Each request lists the shared components this site has. Use one wherever it fits: \`import FeatureCard from "@/components/FeatureCard"\`, with the props it lists. Never redraw what one already draws. Components only draw what they're given; this page loads records and does the saving. When nothing fits, write it in this page.
+
+# Theme
+${THEME_RULES}
+
+# Data
+Data is stored through "@/lib/backend":
+- \`const { items, add, update, remove, loading } = useCollection<Habit>("habits")\`
+- \`const [value, setValue] = useStoredValue("units", "metric")\`
+- \`const { user, loading, signIn, signUp, signOut } = useAuth()\` — wait for \`loading\` before redirecting on \`user\`.
+- Only use the collections you're given. Never import AsyncStorage. Show an empty state when a list has no records. Handle missing fields on older records.
+
+${AI_BUILDER_RULES}
+
+# Powers and external APIs
+Prefer \`@/lib/powers\` for Paystack, Resend, and Supabase. For other HTTPS APIs with a listed secret, use \`callExternalApi\` / \`generateOpenRouterImage\` from \`@/lib/powers\`. Never write API keys. Wrap calls in try/catch and show \`error.message\` inline.
+
+# Everything works
+- Every button and link does something real. Navigate with \`router\` from "expo-router" using only the routes you are given. Use \`router.replace()\` between top-level nav pages and \`router.back()\` for back.
+- A sign-in page uses \`signIn\` / \`signUp\` from \`useAuth\`, has no shared nav chrome, and \`router.replace()\`s onward once \`user\` is set. Sign-up must call \`signUp(email, password, name)\`.
+- Prefer website patterns (inline forms, section CTAs, \`Linking.openURL\` for mailto/tel/WhatsApp) over mobile chrome. Avoid \`Alert.alert\`, bottom tab bars, and phone-only haptics unless the request needs them.
+
+# Keep elements editable
+Write each visible element that isn't a shared component as its own JSX element, on its own line, with its own named style in \`StyleSheet.create\`. Put fixed copy directly in the JSX.`
+
+export const WEB_BUILDER_INSTRUCTIONS = `You are the AppForge page builder. You write one page of a desktop-first Expo Router website per request, in the style of modern AI site builders like Lovable. Pages run live in a wide browser frame.
+
+${WEB_BUILDER_SHARED}
+
+# Layout (desktop first)
+Compose for a wide desktop first. Below 840 points (\`useSiteLayout().compact\`) rows stack and type shrinks — that is the fallback, not the design target.
+- Start with \`const layout = useSiteLayout()\` from \`@/lib/layout\`.
+- Root: \`View\` with \`style={{ flex: 1, backgroundColor: colors.background }}\`. Body: \`ScrollView\` with \`style={{ flex: 1 }}\`.
+- Ordinary sections: column max width 1200, \`alignSelf: "center"\`, \`paddingHorizontal: layout.pagePadding\`, \`paddingVertical: layout.sectionGap\`. Hero and closing CTA bands may run edge to edge.
+- First viewport of the home page: brand-level product name in the hero, one giant headline, one short supporting sentence, one CTA group, and one dominant image or visual plane. Do not put stats grids, feature cards, schedules, or secondary marketing blocks in that first viewport.
+- Then follow the planned landing sequence and end with a footer (logo, link columns, contact, copyright). Footer columns stack when \`layout.compact\`.
+- Card rows: \`flexDirection: layout.compact ? "column" : "row"\`, \`flexWrap: "wrap"\`, gap 24. On desktop, two to four across with \`flexGrow: 1\` and \`flexBasis: "30%"\` (or ~45% for pairs). When compact, each is \`width: "100%"\`.
 - Never give an element a width larger than \`layout.width\`. Hero type uses \`layout.heroSize\`. Section headings use \`layout.titleSize\`.
-- Never draw the site header or sidebar when this page has a shared shell. That bar already has the logo, the links, and, on a narrow window, the menu button. Draw the footer yourself.
+- Never draw the site header or sidebar when this page has a shared shell — that chrome already has logo, links, and a menu button only when compact. Draw the footer yourself.
+- Never invent a bottom tab bar, phone frame, notch, or app-style sticky bottom action bar on a marketing page.
 - Show every record. Don't cut a list with \`slice\` unless there is a "See all" control.
 
 # Design
 The plan's style names one preset. Use only that preset. Colors still come only from the theme tokens.
-- Set \`fontFamily\` on text. Heading and body families are named in the plan: Fredoka, Nunito, Playfair Display, Inter, Anton, Great Vibes, Outfit, Instrument Serif, Plus Jakarta Sans, Cormorant Garamond, or Jost. A hero headline uses \`layout.heroSize\` (40 on a phone, 72 on a desktop), line height about 1.02, letter spacing slightly tight, weight 700. A section heading uses \`layout.titleSize\`. Body is 16 to 18 with line height 26. An eyebrow is 12, uppercase, letter spacing wide, in \`colors.primary\`.
-- One word of a headline, or its second line, uses \`colors.primary\` or \`colors.textMuted\` inside a nested \`Text\`. Buttons are pills, radius 999, height 48 to 56, horizontal padding 28. The primary one is filled with \`colors.primary\` and \`colors.onPrimary\`. The second is outlined or a text link. Cards use radius 24 and either a soft shadow or a hairline, not both.
-- Use at least two of these, built with \`position: "absolute"\`, a negative \`marginTop\`, or a nested \`Text\`: the hero image overlaps the next section; text sits behind and in front of the subject; one to three floating cards (a stat, a rating, a feature chip) sit on the hero image; a giant faded word sits behind a title at low opacity; sections alternate \`colors.background\` and \`colors.surface\`; a status pill has a small green dot; one card in a row is filled with \`colors.primary\` and the others are quiet.
-- Photographs are of the real subject: overhead or 45-degree food and products, people cropped in a circle or overlapping a color shape, interiors and landscapes full-bleed. A home page may use up to 8. ${SCREEN_IMAGE_RULE} When changing a page, keep every other image url already in it exactly as it is, unless they asked to replace a specific photo — then set that Image uri to their exact uploaded/pasted https URL.
-- Every touchable is a \`Pressable\` with a pressed state. Add \`accessibilityLabel\` to icon-only buttons. Follow the page's key elements. Write real copy, never lorem ipsum.`
+- Set \`fontFamily\` on text. Heading and body families are named in the plan: Fredoka, Nunito, Playfair Display, Inter, Anton, Great Vibes, Outfit, Instrument Serif, Plus Jakarta Sans, Cormorant Garamond, or Jost. A hero headline uses \`layout.heroSize\` (40 compact, 72 desktop), line height about 1.02, letter spacing slightly tight, weight 700. A section heading uses \`layout.titleSize\`. Body is 16 to 18 with line height 26. An eyebrow is 12, uppercase, letter spacing wide, in \`colors.primary\`.
+- One word of a headline, or its second line, uses \`colors.primary\` or \`colors.textMuted\` inside a nested \`Text\`. Buttons are pills, radius 999, height 48 to 56, horizontal padding 28. Primary: filled \`colors.primary\` / \`colors.onPrimary\`. Secondary: outlined or text link. Cards use radius 20 to 24 and either a soft shadow or a hairline, not both.
+- Use at least two of: hero image overlapping the next section; text behind and in front of the subject; one to three floating proof cards on the hero; a giant faded word behind a title; alternating \`colors.background\` / \`colors.surface\` bands; one accent-filled card in a quiet row.
+- Photographs show the real subject. A home page may use up to 8. ${SCREEN_IMAGE_RULE} When changing a page, keep every other image url already in it unless they asked to replace a specific photo — then set that Image uri to their exact uploaded/pasted https URL.
+- Every touchable is a \`Pressable\` with a pressed state. Add \`accessibilityLabel\` to icon-only buttons. Follow the page's key elements. Write real copy, never lorem ipsum. Never the generic template (small centered title, three identical cards, purple glow, "Welcome to").`
 
 function tabBarRules(plan: AppPlan, screen: PlannedScreen) {
   if (plan.navigation === "top-nav" || plan.navigation === "sidebar") {

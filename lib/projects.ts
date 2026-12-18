@@ -1,6 +1,6 @@
 // Project rules shared by the composer (client) and the projects API (server).
 
-export const PROJECT_PLATFORMS = ["ios-android", "ios", "android", "web", "web-v2"] as const
+export const PROJECT_PLATFORMS = ["ios-android", "ios", "android", "web-v2", "web"] as const
 export type ProjectPlatform = (typeof PROJECT_PLATFORMS)[number]
 
 export const AGENT_MODES = ["build", "plan", "chat"] as const
@@ -26,8 +26,8 @@ export const PLATFORM_LABELS: Record<ProjectPlatform, string> = {
   "ios-android": "iOS & Android",
   ios: "iOS only",
   android: "Android only",
-  web: "Website",
-  "web-v2": "Website v2",
+  web: "Expo Website",
+  "web-v2": "Website",
 }
 
 /** One line under the platform name in the prompt, so the two website choices are distinct. */
@@ -35,8 +35,8 @@ export const PLATFORM_DESCRIPTIONS: Record<ProjectPlatform, string> = {
   "ios-android": "iPhone and Android",
   ios: "iPhone",
   android: "Android",
-  web: "Expo, in the browser",
-  "web-v2": "HTML, CSS, and JavaScript",
+  web: "Expo app that also runs in the browser",
+  "web-v2": "Desktop-first HTML site (Lovable-style)",
 }
 
 /** Expo website or the HTML website. Both use a browser frame instead of a phone. */
