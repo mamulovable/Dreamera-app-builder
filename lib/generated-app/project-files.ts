@@ -230,9 +230,9 @@ function shellLinks(plan: AppPlan) {
 }
 
 /**
- * Website chrome for the exported Expo app. A wide window gets a header or a
- * sidebar. A narrow one gets the same links behind a menu button. Pages are
- * rendered with Slot, so this is not a tab bar.
+ * Website chrome for the exported Expo app. Desktop-first sticky top nav or a
+ * product sidebar (Lovable-style). A narrow window collapses links behind a
+ * menu button. Pages use Slot — this is never a bottom tab bar.
  */
 function webShellFile(plan: AppPlan, kind: "top" | "side") {
   const cta = websiteCta(plan)
@@ -276,7 +276,7 @@ export default function SiteLayout() {
     return (
       <Pressable key={link.href} accessibilityRole="button" onPress={() => go(link.href)} style={[sidebar ? styles.sideLink : styles.link, selected && styles.linkSelected]}>
         {sidebar ? <Ionicons name={link.icon as never} size={18} color={selected ? colors.primary : colors.textMuted} /> : null}
-        <Text numberOfLines={1} style={[styles.linkText, selected && { color: colors.primary }]}>{link.label}</Text>
+        <Text numberOfLines={1} style={[styles.linkText, selected && { color: colors.text }]}>{link.label}</Text>
       </Pressable>
     );
   });
@@ -338,35 +338,36 @@ const styles = StyleSheet.create({
   row: { flex: 1, flexDirection: "row", backgroundColor: colors.background },
   content: { flex: 1 },
   header: {
+    zIndex: 20,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    gap: 16,
-    minHeight: 72,
-    paddingHorizontal: 32,
-    borderBottomWidth: 1,
+    gap: 24,
+    minHeight: 76,
+    paddingHorizontal: 40,
+    borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.border,
     backgroundColor: colors.surface,
   },
-  headerCompact: { minHeight: 64, paddingHorizontal: 16 },
-  headerLinks: { flex: 1, flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "center", gap: 4 },
-  headerEnd: { minWidth: 120, flexDirection: "row", justifyContent: "flex-end" },
-  brand: { flexDirection: "row", alignItems: "center", gap: 10, maxWidth: 280 },
-  mark: { width: 36, height: 36, alignItems: "center", justifyContent: "center", borderRadius: 10, backgroundColor: colors.primary },
-  markText: { fontSize: 16, fontWeight: "700", color: colors.onPrimary },
-  brandName: { flexShrink: 1, fontSize: 18, fontWeight: "700", color: colors.text },
+  headerCompact: { minHeight: 64, paddingHorizontal: 16, gap: 12 },
+  headerLinks: { flex: 1, flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "center", gap: 8 },
+  headerEnd: { minWidth: 140, flexDirection: "row", justifyContent: "flex-end" },
+  brand: { flexDirection: "row", alignItems: "center", gap: 12, maxWidth: 320 },
+  mark: { width: 40, height: 40, alignItems: "center", justifyContent: "center", borderRadius: 12, backgroundColor: colors.primary },
+  markText: { fontSize: 17, fontWeight: "700", color: colors.onPrimary },
+  brandName: { flexShrink: 1, fontSize: 20, fontWeight: "700", letterSpacing: -0.3, color: colors.text },
   link: { minHeight: 40, paddingHorizontal: 14, borderRadius: 999, alignItems: "center", justifyContent: "center" },
   sideLink: { minHeight: 44, paddingHorizontal: 12, borderRadius: 10, flexDirection: "row", alignItems: "center", gap: 10 },
   linkSelected: { backgroundColor: colors.primarySoft },
   linkText: { fontSize: 15, fontWeight: "600", color: colors.textMuted },
-  cta: { minHeight: 40, paddingHorizontal: 18, borderRadius: 999, alignItems: "center", justifyContent: "center", backgroundColor: colors.primary },
+  cta: { minHeight: 44, paddingHorizontal: 20, borderRadius: 999, alignItems: "center", justifyContent: "center", backgroundColor: colors.primary },
   ctaText: { fontSize: 14, fontWeight: "700", color: colors.onPrimary },
   menuButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
-  sidebar: { width: 248, paddingTop: 20, paddingBottom: 20, paddingHorizontal: 12, borderRightWidth: 1, borderRightColor: colors.border, backgroundColor: colors.surface },
-  sideLinks: { flex: 1, gap: 4, marginTop: 20 },
-  backdrop: { position: "absolute", top: 64, left: 0, right: 0, bottom: 0 },
+  sidebar: { width: 260, paddingTop: 24, paddingBottom: 24, paddingHorizontal: 14, borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: colors.border, backgroundColor: colors.surface },
+  sideLinks: { flex: 1, gap: 4, marginTop: 24 },
+  backdrop: { position: "absolute", top: 64, left: 0, right: 0, bottom: 0, zIndex: 30 },
   backdropPress: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: colors.overlay },
-  sheet: { gap: 8, padding: 16, backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border },
+  sheet: { gap: 8, padding: 16, backgroundColor: colors.surface, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
 });
 `
 }
@@ -1009,10 +1010,10 @@ export function sendEmailToMe(subject: string, text: string) {
 
 const SITE_LAYOUT_FILE = `import { useWindowDimensions } from "react-native";
 
-/** Width where a website switches from the desktop layout to a stacked phone layout. */
+/** Width where a desktop-first website stacks into a phone layout. */
 export const SITE_COMPACT_WIDTH = ${SITE_COMPACT_WIDTH};
 
-/** Sizes for the same page on a phone and on a desktop. */
+/** Desktop-first sizes for Lovable-style pages; compact is the stacked fallback. */
 export function useSiteLayout() {
   const { width, height } = useWindowDimensions();
   const compact = width < SITE_COMPACT_WIDTH;
@@ -1020,10 +1021,10 @@ export function useSiteLayout() {
     width,
     height,
     compact,
-    pagePadding: compact ? 20 : 64,
-    sectionGap: compact ? 56 : 104,
-    heroSize: compact ? 40 : 72,
-    titleSize: compact ? 32 : 48,
+    pagePadding: compact ? 20 : 72,
+    sectionGap: compact ? 64 : 112,
+    heroSize: compact ? 40 : 76,
+    titleSize: compact ? 32 : 52,
     columns: compact ? 1 : width < 1100 ? 2 : 3,
   };
 }

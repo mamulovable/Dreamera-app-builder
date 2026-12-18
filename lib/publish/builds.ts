@@ -243,7 +243,7 @@ export async function startBuild(project: Project, userId: number, format: AppBu
   if (project.platform === "web" || project.platform === "web-v2") {
     throw new PublishBlockedError(
       project.platform === "web-v2"
-        ? "Website v2 downloads as HTML. Publishing it to a live address isn't connected yet."
+        ? "Website downloads as HTML. Publishing it to a live address isn't connected yet."
         : "Website projects publish as a website, not as an app store build."
     )
   }

@@ -327,7 +327,7 @@ const setupBackend = tool<typeof backendSchema, PlannerContext>({
   parameters: backendSchema,
   async execute({ services, sharedCollections, acceptEmailPolicy }, runContext) {
     const ctx = runContext!.context
-    if (isHtmlWebsite(ctx.platform)) return "Website v2 doesn't connect CloudHike yet. The pages keep their data in the browser."
+    if (isHtmlWebsite(ctx.platform)) return "Website doesn't connect CloudHike yet. The pages keep their data in the browser."
     if (ctx.status === "building") return "The app is being built right now, and the backend is set up when that finishes."
     if (ctx.builtScreens === 0) return "No screens are built yet. The backend is set up on its own once the build finishes."
     if (!ctx.backend.accountConnected || ctx.backend.state === "disconnected") {
@@ -511,7 +511,7 @@ const requestSecret = tool<typeof requestSecretSchema, PlannerContext>({
   async execute({ name, label, reason }, runContext) {
     const ctx = runContext!.context
     if (isHtmlWebsite(ctx.platform)) {
-      return "Website v2 can't call live third-party APIs through Supabase Edge Functions yet. Keep the site on sample or typed-in data."
+      return "Website can't call live third-party APIs through Supabase Edge Functions yet. Keep the site on sample or typed-in data."
     }
     const normalized = normalizeExternalSecretName(name) ?? normalizeSecretName(name)
     if (!normalized) {
