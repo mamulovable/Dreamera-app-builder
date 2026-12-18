@@ -5,7 +5,7 @@ import { buildEvents, builds, db, projects, screens, type Project } from "@/db"
 import { toProjectScreen, type AgentEvent, type AppPlan } from "@/lib/agent-protocol"
 import { prepareScreens, runBuildStep } from "@/lib/agent/builder"
 import { refundCharge, settleBuildCredits, type BuildCharge } from "@/lib/billing/credits"
-import { isHtmlWebsite } from "@/lib/projects"
+import { isStaticWebsite } from "@/lib/projects"
 import { getJobRun, jobCallbackBase, jobsEndpointUp, startJobRun } from "@/lib/jobs"
 
 export const BUILD_WORKER_PATH = "/api/jobs/build-step"
@@ -201,7 +201,7 @@ export async function startBuild(
         ? `Retrying ${retryName}…`
         : plan.pendingChanges
           ? "Preparing your changes…"
-          : `Preparing to build ${plan.screens.length} ${isHtmlWebsite(project.platform) ? "pages" : "screens"}…`,
+          : `Preparing to build ${plan.screens.length} ${isStaticWebsite(project.platform) ? "pages" : "screens"}…`,
     })
     const rows = await prepareScreens(project.id, plan, onlySlugs, project.platform)
     await db.update(projects).set({ status: "building" }).where(eq(projects.id, project.id))

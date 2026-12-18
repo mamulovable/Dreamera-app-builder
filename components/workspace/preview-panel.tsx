@@ -23,13 +23,14 @@ import type { WebPublishState } from "@/hooks/use-web-publish"
 import type { AppPlan, ProjectScreen } from "@/lib/agent-protocol"
 import type { ElementEdits, PreviewFile, PreviewProject } from "@/lib/preview-protocol"
 import { resetPreviewStorage } from "@/lib/preview-storage"
-import { isHtmlWebsite, isMobilePlatform, isWebsitePlatform, type ProjectPlatform } from "@/lib/projects"
+import { isHtmlWebsite, isMobilePlatform, isViteWebsite, isWebsitePlatform, type ProjectPlatform } from "@/lib/projects"
 import { WEB_PUBLISH_LABELS, isWebPublishActive } from "@/lib/publish-protocol"
 import { activeTheme } from "@/lib/themes"
 import { buildFileTree, languageForPath, type FileNode } from "@/lib/workspace-data"
 import { cn } from "@/lib/utils"
 import { AppFrame } from "@/components/workspace/app-frame"
 import { HtmlFrame, htmlFiles } from "@/components/workspace/html-frame"
+import { ViteFrame, viteFiles } from "@/components/workspace/vite-frame"
 import { CopyLinkButton, ExpoQrPopover } from "@/components/workspace/expo-qr-popover"
 import { Button } from "@/components/ui/button"
 import {
@@ -74,9 +75,10 @@ export function PreviewPanel({
   aiEnabled: boolean
 }) {
   const [reloadSignal, setReloadSignal] = React.useState(0)
-  const hasApp = screens.some((s) => s.status === "done")
+  const hasApp = screens.some((s) => s.status === "done") || (isViteWebsite(platform) && Boolean(plan?.site?.files))
   const isWeb = isWebsitePlatform(platform)
   const html = isHtmlWebsite(platform)
+  const vite = isViteWebsite(platform)
 
   return (
     <Tabs defaultValue="preview" className="@container flex h-full min-h-0 gap-0 bg-background">
@@ -118,6 +120,7 @@ export function PreviewPanel({
           projectId={projectId}
           isWeb={isWeb}
           html={html}
+          vite={vite}
           app={hasApp ? app : null}
           plan={plan}
           syncing={syncing}
@@ -159,6 +162,7 @@ function AppPreview({
   projectId,
   isWeb,
   html = false,
+  vite = false,
   app,
   plan,
   syncing,
@@ -170,6 +174,7 @@ function AppPreview({
   projectId: string
   isWeb: boolean
   html?: boolean
+  vite?: boolean
   app: PreviewProject | null
   plan: AppPlan | null
   syncing: boolean
@@ -208,8 +213,8 @@ function AppPreview({
                 <span className="size-2.5 rounded-full bg-emerald-400" />
                 <span className="ml-2 flex h-5 flex-1 items-center rounded-full bg-white px-3 text-[11px] text-neutral-400">
                   {plan?.appName
-                    ? `${plan.appName.toLowerCase().replace(/\s+/g, "")}${html ? ".site" : ".expo.app"}`
-                    : html
+                    ? `${plan.appName.toLowerCase().replace(/\s+/g, "")}${html || vite ? ".site" : ".expo.app"}`
+                    : html || vite
                       ? "your-site.site"
                       : "your-site.expo.app"}
                 </span>
@@ -220,6 +225,12 @@ function AppPreview({
               html ? (
                 <HtmlFrame
                   {...htmlFiles(app.files)}
+                  title={`${plan?.appName ?? "Site"} preview`}
+                  reloadSignal={reloadSignal}
+                />
+              ) : vite ? (
+                <ViteFrame
+                  files={viteFiles(app.files)}
                   title={`${plan?.appName ?? "Site"} preview`}
                   reloadSignal={reloadSignal}
                 />

@@ -20,7 +20,7 @@ import type { InlineEditor } from "@/hooks/use-inline-editor"
 import { isRunnable, screenRoute, type AppPlan, type ProjectScreen, type ScreenStatus } from "@/lib/agent-protocol"
 import { previewFrameWidth, type PreviewProject } from "@/lib/preview-protocol"
 import type { ProjectPlatform } from "@/lib/projects"
-import { isHtmlWebsite, isMobilePlatform } from "@/lib/projects"
+import { isHtmlWebsite, isMobilePlatform, isStaticWebsite } from "@/lib/projects"
 import { activeTheme, type AppTheme } from "@/lib/themes"
 import { canvasScreenSize, SCREEN_GAP, type CanvasScreen } from "@/lib/workspace-data"
 import { cn } from "@/lib/utils"
@@ -394,7 +394,7 @@ export function CanvasPanel({
 
         {selected && !drag && !editingScreen && (
           <SelectionToolbar
-            canEdit={selected.runnable && !editor.locked && !isHtmlWebsite(platform)}
+            canEdit={selected.runnable && !editor.locked && !isStaticWebsite(platform)}
             onEdit={() => toggleEditing(selected)}
             style={{
               left: view.x + (selected.x + card.width / 2) * view.zoom,

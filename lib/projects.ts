@@ -1,6 +1,6 @@
 // Project rules shared by the composer (client) and the projects API (server).
 
-export const PROJECT_PLATFORMS = ["ios-android", "ios", "android", "web-v2", "web"] as const
+export const PROJECT_PLATFORMS = ["ios-android", "ios", "android", "web-v3", "web-v2", "web"] as const
 export type ProjectPlatform = (typeof PROJECT_PLATFORMS)[number]
 
 export const AGENT_MODES = ["build", "plan", "chat"] as const
@@ -28,25 +28,37 @@ export const PLATFORM_LABELS: Record<ProjectPlatform, string> = {
   android: "Android only",
   web: "Expo Website",
   "web-v2": "Website",
+  "web-v3": "Website v3",
 }
 
-/** One line under the platform name in the prompt, so the two website choices are distinct. */
+/** One line under the platform name in the prompt, so the website choices stay distinct. */
 export const PLATFORM_DESCRIPTIONS: Record<ProjectPlatform, string> = {
   "ios-android": "iPhone and Android",
   ios: "iPhone",
   android: "Android",
   web: "Expo app that also runs in the browser",
-  "web-v2": "Desktop-first HTML site (Lovable-style)",
+  "web-v2": "Desktop-first HTML site",
+  "web-v3": "Vite + React + Tailwind (Lovable-style starter)",
 }
 
-/** Expo website or the HTML website. Both use a browser frame instead of a phone. */
+/** Any website: browser frame instead of a phone. */
 export function isWebsitePlatform(platform: ProjectPlatform) {
-  return platform === "web" || platform === "web-v2"
+  return platform === "web" || platform === "web-v2" || platform === "web-v3"
 }
 
 /** The HTML, CSS, and JavaScript website. The Expo website stays on "web". */
 export function isHtmlWebsite(platform: ProjectPlatform) {
   return platform === "web-v2"
+}
+
+/** Vite + React + Tailwind website that starts from a starter template. */
+export function isViteWebsite(platform: ProjectPlatform) {
+  return platform === "web-v3"
+}
+
+/** HTML or Vite websites — planned and built as pages, not mobile screens. */
+export function isStaticWebsite(platform: ProjectPlatform) {
+  return isHtmlWebsite(platform) || isViteWebsite(platform)
 }
 
 /** Phone-shaped canvas and native store builds. */

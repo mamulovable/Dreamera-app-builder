@@ -1420,6 +1420,9 @@ const styles = StyleSheet.create({
 
 /** The shared files for a plan. Plans built before themes existed have none of the themed ones. */
 export function generatedAppFiles(plan: AppPlan | null, ai?: GeneratedAi | null): PreviewFile[] {
+  if (plan?.site?.kind === "vite" && plan.site.files) {
+    return Object.entries(plan.site.files).map(([path, code]) => ({ path, code }))
+  }
   if (plan?.site?.css && plan.site.js) {
     return [
       { path: "styles.css", code: plan.site.css },
@@ -1475,11 +1478,18 @@ export function previewProject(
     (platform !== undefined && isWebsitePlatform(platform)) ||
     plan?.navigation === "top-nav" ||
     plan?.navigation === "sidebar"
+  const vite = plan?.site?.kind === "vite" && plan.site.files
+  const shared = generatedAppFiles(plan, ai)
+  const pageFiles = screens.filter(isRunnable).map((s) => ({ path: s.filePath, code: s.code! }))
+  // Vite pages already live in plan.site.files after each build step; prefer screen code when both exist.
+  const files = vite
+    ? [
+        ...shared.filter((file) => !pageFiles.some((page) => page.path === file.path)),
+        ...pageFiles,
+      ]
+    : [...shared, ...pageFiles]
   return {
-    files: [
-      ...generatedAppFiles(plan, ai),
-      ...screens.filter(isRunnable).map((s) => ({ path: s.filePath, code: s.code! })),
-    ],
+    files,
     screens: screens.map((s) => ({
       route: screenRoute(s.slug, s.position),
       name: s.name,
@@ -1487,7 +1497,7 @@ export function previewProject(
       filePath: s.filePath,
       tab: plan?.screens.find((planned) => planned.id === s.slug)?.tab ?? null,
     })),
-    shell,
+    shell: vite ? null : shell,
     frame: isWeb ? "browser" : "phone",
     brand: isWeb && plan ? { name: plan.appName, cta: websiteCta(plan) } : null,
   }

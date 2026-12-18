@@ -25,7 +25,7 @@ import {
   refundCharge,
   type BuildCharge,
 } from "@/lib/billing/credits"
-import { isAgentMode, isHtmlWebsite, MAX_PROMPT_LENGTH, type AgentMode } from "@/lib/projects"
+import { isAgentMode, isHtmlWebsite, isStaticWebsite, isViteWebsite, MAX_PROMPT_LENGTH, type AgentMode } from "@/lib/projects"
 import { originFromRequest } from "@/lib/jobs"
 import { getCurrentUser, type SessionUser } from "@/lib/session"
 import { getObjectUrl } from "@/lib/storage"
@@ -116,7 +116,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
       .values({
         projectId: project.id,
         role: "assistant",
-        content: `On it! I'll build the ${plan.screens.length} ${isHtmlWebsite(project.platform) ? "pages" : "screens"} one at a time, starting with ${plan.screens[0].name}.`,
+        content: `On it! I'll build the ${plan.screens.length} ${isStaticWebsite(project.platform) ? "pages" : "screens"} one at a time, starting with ${plan.screens[0].name}.`,
       })
       .returning({ id: messages.id, role: messages.role, content: messages.content, plan: messages.plan })
     const started = await startBuild(project, plan, [{ type: "message", message: reply }], charge, origin)
@@ -244,7 +244,11 @@ async function respond(
     return
   }
   const nextPlan = changes
-    ? await applyAppChanges(project.id, changes, isHtmlWebsite(project.platform) ? "html" : "expo").catch(async (cause) => {
+    ? await applyAppChanges(
+        project.id,
+        changes,
+        isHtmlWebsite(project.platform) ? "html" : isViteWebsite(project.platform) ? "vite" : "expo"
+      ).catch(async (cause) => {
         await refundCharge(project, charge)
         throw cause
       })

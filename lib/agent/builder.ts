@@ -14,8 +14,9 @@ import { fatalScreenProblem, screenProblems, visibleCode } from "@/lib/agent/val
 import { settleBuildCredits } from "@/lib/billing/credits"
 import { isBackendLinked, setUpBackend } from "@/lib/cloudhike/backend"
 import { queueHtmlPages, runHtmlBuildStep } from "@/lib/agent/html-build"
+import { queueVitePages, runViteBuildStep } from "@/lib/agent/vite-build"
 import { fillGeneratedImages, hasGeneratedImages } from "@/lib/imagekit"
-import { isHtmlWebsite, type ProjectPlatform } from "@/lib/projects"
+import { isHtmlWebsite, isViteWebsite, type ProjectPlatform } from "@/lib/projects"
 
 const builderAgent = new Agent({
   name: "AppForge Screen Builder",
@@ -76,6 +77,7 @@ async function syncScreens(projectId: string, plan: AppPlan) {
  */
 export async function prepareScreens(projectId: string, plan: AppPlan, onlySlugs?: string[], platform?: ProjectPlatform) {
   if (platform && isHtmlWebsite(platform)) return queueHtmlPages(projectId, plan, onlySlugs)
+  if (platform && isViteWebsite(platform)) return queueVitePages(projectId, plan, onlySlugs)
   const rows = await syncScreens(projectId, plan)
   const queued = (row: Screen) => row.status !== "done" && (!onlySlugs || onlySlugs.includes(row.slug))
   const ids = rows.filter(queued).map((row) => row.id)
@@ -116,6 +118,7 @@ export function runBuildStep(log: BuildLog, project: Project) {
 
 async function runBuildStepScoped(log: BuildLog, project: Project): Promise<boolean> {
   if (isHtmlWebsite(project.platform)) return runHtmlBuildStep(log, project)
+  if (isViteWebsite(project.platform)) return runViteBuildStep(log, project)
   configureAgents()
 
   const plan = project.plan

@@ -28,7 +28,7 @@ import {
   PLANS,
   type PlanId,
 } from "@/lib/plans"
-import { isHtmlWebsite, isWebsitePlatform, type ProjectPlatform } from "@/lib/projects"
+import { isHtmlWebsite, isStaticWebsite, isViteWebsite, isWebsitePlatform, type ProjectPlatform } from "@/lib/projects"
 import {
   FORMAT_PLATFORM,
   VERSION_PATTERN,
@@ -176,18 +176,22 @@ export function PublishDialog({
               {isWebsitePlatform(platform) ? "Publish website" : "Publish"}
             </DialogTitle>
             <DialogDescription>
-              {isHtmlWebsite(platform)
-                ? "Website exports as a folder of HTML, CSS, and JavaScript."
-                : platform === "web"
-                  ? "Deploy your website to Expo Hosting. You can close this while it runs."
-                  : "Put your app on the web, or build it for the app stores. You can close this while it runs."}
+              {isViteWebsite(platform)
+                ? "Website v3 exports as a Vite + React + Tailwind project."
+                : isHtmlWebsite(platform)
+                  ? "Website exports as a folder of HTML, CSS, and JavaScript."
+                  : platform === "web"
+                    ? "Deploy your website to Expo Hosting. You can close this while it runs."
+                    : "Put your app on the web, or build it for the app stores. You can close this while it runs."}
             </DialogDescription>
           </div>
         </DialogHeader>
 
-        {isHtmlWebsite(platform) ? (
+        {isStaticWebsite(platform) ? (
           <p className="rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground">
-            Download the site from the project menu. Publishing it to a live address isn't connected yet.
+            {isViteWebsite(platform)
+              ? "Download the Vite project from the project menu, then run npm install && npm run dev. Live hosting isn't connected yet."
+              : "Download the site from the project menu. Publishing it to a live address isn't connected yet."}
           </p>
         ) : loadError ? (
           <>
