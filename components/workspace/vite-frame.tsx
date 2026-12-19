@@ -94,89 +94,223 @@ tailwind.config = {
 <style>
 :root { ${themeVars} }
 body { margin: 0; min-height: 100vh; background: var(--color-background); color: var(--color-foreground); font-family: "Plus Jakarta Sans", system-ui, sans-serif; }
+#preview-error { margin: 0; padding: 24px; white-space: pre-wrap; font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; color: #991b1b; }
 <\/style>
 </head>
 <body>
 <div id="root"></div>
-<script crossorigin src="https://unpkg.com/react@19.0.0/umd/react.production.min.js"><\/script>
-<script crossorigin src="https://unpkg.com/react-dom@19.0.0/umd/react-dom.production.min.js"><\/script>
-<script crossorigin src="https://unpkg.com/@babel/standalone@7.26.9/babel.min.js"><\/script>
-<script src="https://unpkg.com/react-router-dom@6.28.0/dist/umd/react-router-dom.production.min.js"><\/script>
+<script>
+window.__vitePreviewFailed = false;
+function showPreviewError(error) {
+  window.__vitePreviewFailed = true;
+  var root = document.getElementById("root");
+  if (!root) return;
+  var message = error && error.stack ? error.stack : String(error || "Preview failed");
+  root.innerHTML = '<pre id="preview-error"></pre>';
+  root.firstChild.textContent = message;
+}
+window.addEventListener("error", function (event) {
+  if (!window.__vitePreviewFailed) showPreviewError(event.error || event.message);
+});
+setTimeout(function () {
+  var root = document.getElementById("root");
+  if (!window.__vitePreviewFailed && root && !root.childNodes.length) {
+    showPreviewError("The site preview did not start. Reload and try again.");
+  }
+}, 8000);
+<\/script>
+<script crossorigin src="https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js"><\/script>
+<script crossorigin src="https://cdn.jsdelivr.net/npm/react-dom@18.3.1/umd/react-dom.production.min.js"><\/script>
+<script crossorigin src="https://cdn.jsdelivr.net/npm/@babel/standalone@7.26.9/babel.min.js"><\/script>
+<script src="https://cdn.jsdelivr.net/npm/@remix-run/router@1.23.0/dist/router.umd.min.js"><\/script>
+<script src="https://cdn.jsdelivr.net/npm/react-router@6.30.1/dist/umd/react-router.production.min.js"><\/script>
+<script src="https://cdn.jsdelivr.net/npm/react-router-dom@6.30.1/dist/umd/react-router-dom.production.min.js"><\/script>
 <script>
 window.__VITE_PAYLOAD__ = ${JSON.stringify(payload).replace(/</g, "\\u003c")};
 <\/script>
-<script type="text/babel" data-presets="typescript,react">
-const React = window.React;
-const { useState } = React;
-const { createRoot } = ReactDOM;
-const { HashRouter, Routes, Route, Link, NavLink } = ReactRouterDOM;
-const payload = window.__VITE_PAYLOAD__;
+<script>
+(function () {
+  try {
+    if (!window.React || !window.ReactDOM || !window.Babel || !window.ReactRouterDOM || !window.ReactRouter || !window.RemixRouter) {
+      throw new Error("Preview runtime failed to load. Check the network and reload.");
+    }
+    const React = window.React;
+    const { useState, useEffect, useMemo, useRef, useCallback } = React;
+    const { createRoot } = ReactDOM;
+    const { HashRouter, Routes, Route, Link, NavLink, useNavigate, useLocation, useParams } = ReactRouterDOM;
+    const payload = window.__VITE_PAYLOAD__;
 
-function runModule(source, extras = {}) {
-  const cleaned = String(source)
-    .replace(/^import\\s+[\\s\\S]*?;\\s*$/gm, "")
-    .replace(/import\\s+type\\s+[\\s\\S]*?;\\s*/g, "");
-  const transformed = Babel.transform(cleaned, { presets: ["typescript", "react"], filename: "module.tsx" }).code;
-  const exports = {};
-  const module = { exports };
-  const cn = extras.cn || ((...c) => c.filter(Boolean).join(" "));
-  const site = extras.site;
-  const Button = extras.Button;
-  const SITE_NAV = extras.SITE_NAV || [];
-  const SITE_PAGES = extras.SITE_PAGES || [];
-  const SiteHeader = extras.SiteHeader;
-  const SiteFooter = extras.SiteFooter;
-  const Menu = (props) => React.createElement("span", props, "☰");
-  const X = (props) => React.createElement("span", props, "✕");
-  const clsx = (...a) => a.filter(Boolean).join(" ");
-  const twMerge = (...a) => a.filter(Boolean).join(" ");
-  // eslint-disable-next-line no-eval
-  eval(transformed);
-  return Object.keys(exports).length ? exports : module.exports;
-}
+    function flattenClass(value, out) {
+      if (!value) return;
+      if (Array.isArray(value)) {
+        value.forEach(function (item) { flattenClass(item, out); });
+        return;
+      }
+      if (typeof value === "string" || typeof value === "number") out.push(String(value));
+    }
+    function joinClasses() {
+      const out = [];
+      for (let i = 0; i < arguments.length; i++) flattenClass(arguments[i], out);
+      return out.join(" ");
+    }
 
-const utilsMod = runModule(payload.utils);
-const cn = utilsMod.cn || ((...c) => c.filter(Boolean).join(" "));
-const siteMod = runModule(payload.site);
-const site = siteMod.site || { name: "Site", tagline: "", summary: "" };
-const buttonMod = runModule(payload.button, { cn });
-const Button = buttonMod.Button;
+    function stripImports(source) {
+      return String(source)
+        .replace(/^\\s*import\\s+type\\s+[\\s\\S]*?from\\s+['"][^'"]+['"]\\s*;?/gm, "")
+        .replace(/^\\s*import\\s+[\\s\\S]*?from\\s+['"][^'"]+['"]\\s*;?/gm, "")
+        .replace(/^\\s*import\\s+['"][^'"]+['"]\\s*;?/gm, "");
+    }
 
-const pageComponents = payload.pages.map((page) => {
-  const mod = runModule(page.code, { cn, site, Button });
-  const Component = mod.default || mod[page.name];
-  return { ...page, Component };
-}).filter((page) => typeof page.Component === "function");
+    function lucideLocals(source) {
+      const names = [];
+      const pattern = /import\\s+(?:type\\s+)?\\{([^}]+)\\}\\s+from\\s+['"]lucide-react['"]/g;
+      let match;
+      while ((match = pattern.exec(source))) {
+        match[1].split(",").forEach(function (part) {
+          const cleaned = part.trim().replace(/^type\\s+/, "");
+          if (!cleaned) return;
+          const bits = cleaned.split(/\\s+as\\s+/);
+          const local = (bits[1] || bits[0] || "").trim();
+          if (local) names.push(local);
+        });
+      }
+      return names;
+    }
 
-const SITE_PAGES = pageComponents.map(({ route, name, Component }) => ({
-  path: route,
-  label: name === "Home" ? "Home" : name.replace(/([a-z])([A-Z])/g, "$1 $2"),
-  Component,
-  cta: /contact|sign|book|start/i.test(name),
-}));
-const SITE_NAV = SITE_PAGES.map(({ path, label, cta }) => ({ path, label, cta }));
+    function lucideStub(name) {
+      return function LucideIcon(props) {
+        return React.createElement(
+          "span",
+          Object.assign({ "aria-hidden": true, "data-icon": name }, props),
+          name === "X" ? "✕" : name === "Menu" ? "☰" : "●"
+        );
+      };
+    }
 
-const headerMod = runModule(payload.header, { cn, site, Button, SITE_NAV, SITE_PAGES });
-const footerMod = runModule(payload.footer, { cn, site, Button, SITE_NAV, SITE_PAGES });
-const SiteHeader = headerMod.SiteHeader || (() => null);
-const SiteFooter = footerMod.SiteFooter || (() => null);
+    function runModule(source, extras) {
+      extras = extras || {};
+      const cleaned = stripImports(source);
+      const transformed = Babel.transform(cleaned, {
+        filename: "module.tsx",
+        presets: [
+          ["env", { modules: "commonjs", targets: { esmodules: true } }],
+          "react",
+          "typescript",
+        ],
+      }).code;
+      const exports = {};
+      const module = { exports: exports };
+      const fallbackCn = joinClasses;
+      const icons = {};
+      lucideLocals(source).forEach(function (name) {
+        icons[name] = lucideStub(name);
+      });
+      const bindings = Object.assign({}, icons, {
+        exports: exports,
+        module: module,
+        React: React,
+        ReactDOM: ReactDOM,
+        cn: extras.cn || fallbackCn,
+        site: extras.site,
+        Button: extras.Button,
+        SITE_NAV: extras.SITE_NAV || [],
+        SITE_PAGES: extras.SITE_PAGES || [],
+        SiteHeader: extras.SiteHeader,
+        SiteFooter: extras.SiteFooter,
+        clsx: joinClasses,
+        twMerge: joinClasses,
+        useState: useState,
+        useEffect: useEffect,
+        useMemo: useMemo,
+        useRef: useRef,
+        useCallback: useCallback,
+        HashRouter: HashRouter,
+        Routes: Routes,
+        Route: Route,
+        Link: Link,
+        NavLink: NavLink,
+        useNavigate: useNavigate,
+        useLocation: useLocation,
+        useParams: useParams,
+      });
+      const keys = Object.keys(bindings);
+      const runner = new Function(keys.join(","), transformed);
+      runner.apply(null, keys.map(function (key) { return bindings[key]; }));
+      return Object.keys(exports).length ? exports : module.exports;
+    }
 
-const appMod = runModule(payload.app, { cn, site, Button, SITE_NAV, SITE_PAGES, SiteHeader, SiteFooter });
-const App = appMod.default || (() => (
-  React.createElement("div", { className: "min-h-screen" },
-    React.createElement(SiteHeader),
-    React.createElement("main", null,
-      React.createElement(Routes, null,
-        ...SITE_PAGES.map((page) => React.createElement(Route, { key: page.path, path: page.path, element: React.createElement(page.Component) }))
-      )
-    ),
-    React.createElement(SiteFooter)
-  )
-));
+    const utilsMod = runModule(payload.utils);
+    const cn = utilsMod.cn || joinClasses;
+    const siteMod = runModule(payload.site);
+    const site = siteMod.site || { name: "Site", tagline: "", summary: "" };
+    const buttonMod = runModule(payload.button, { cn: cn });
+    const Button = buttonMod.Button;
 
-createRoot(document.getElementById("root")).render(
-  React.createElement(HashRouter, null, React.createElement(App))
-);
+    const pageComponents = payload.pages.map(function (page) {
+      const mod = runModule(page.code, { cn: cn, site: site, Button: Button });
+      const Component = mod.default || mod[page.name];
+      return Object.assign({}, page, { Component: Component });
+    }).filter(function (page) {
+      return typeof page.Component === "function";
+    });
+
+    const SITE_PAGES = pageComponents.map(function (page) {
+      return {
+        path: page.route,
+        label: page.name === "Home" ? "Home" : page.name.replace(/([a-z])([A-Z])/g, "$1 $2"),
+        Component: page.Component,
+        cta: /contact|sign|book|start/i.test(page.name),
+      };
+    });
+    const SITE_NAV = SITE_PAGES.map(function (page) {
+      return { path: page.path, label: page.label, cta: page.cta };
+    });
+
+    const headerMod = runModule(payload.header, { cn: cn, site: site, Button: Button, SITE_NAV: SITE_NAV, SITE_PAGES: SITE_PAGES });
+    const footerMod = runModule(payload.footer, { cn: cn, site: site, Button: Button, SITE_NAV: SITE_NAV, SITE_PAGES: SITE_PAGES });
+    const SiteHeader = headerMod.SiteHeader || function () { return null; };
+    const SiteFooter = footerMod.SiteFooter || function () { return null; };
+
+    const appMod = runModule(payload.app, {
+      cn: cn,
+      site: site,
+      Button: Button,
+      SITE_NAV: SITE_NAV,
+      SITE_PAGES: SITE_PAGES,
+      SiteHeader: SiteHeader,
+      SiteFooter: SiteFooter,
+    });
+    const App = appMod.default || function () {
+      return React.createElement(
+        "div",
+        { className: "min-h-screen" },
+        React.createElement(SiteHeader),
+        React.createElement(
+          "main",
+          null,
+          React.createElement(
+            Routes,
+            null,
+            SITE_PAGES.map(function (page) {
+              return React.createElement(Route, {
+                key: page.path,
+                path: page.path,
+                element: React.createElement(page.Component),
+              });
+            })
+          )
+        ),
+        React.createElement(SiteFooter)
+      );
+    };
+
+    createRoot(document.getElementById("root")).render(
+      React.createElement(HashRouter, null, React.createElement(App))
+    );
+  } catch (error) {
+    showPreviewError(error);
+  }
+})();
 <\/script>
 </body>
 </html>`

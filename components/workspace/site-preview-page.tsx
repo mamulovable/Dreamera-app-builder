@@ -70,14 +70,14 @@ export function SitePreview({ projectId }: { projectId: string }) {
         </Button>
       </header>
       <div className="relative min-h-0 flex-1">
-        {preview && isHtmlSite && html ? (
+        {preview && isViteSite ? (
+          <ViteFrame files={vite} title={`${name} preview`} reloadSignal={reloadSignal} />
+        ) : preview && isHtmlSite && html ? (
           <HtmlFrame
             {...html}
             title={`${name} preview`}
             reloadSignal={reloadSignal}
           />
-        ) : preview && isViteSite ? (
-          <ViteFrame files={vite} title={`${name} preview`} reloadSignal={reloadSignal} />
         ) : preview ? (
           browser ? (
             <AppFrame
