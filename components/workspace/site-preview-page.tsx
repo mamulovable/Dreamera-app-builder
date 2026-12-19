@@ -9,6 +9,7 @@ import type { ElementEdits } from "@/lib/preview-protocol"
 import { Button } from "@/components/ui/button"
 import { AppFrame } from "@/components/workspace/app-frame"
 import { HtmlFrame, htmlFiles } from "@/components/workspace/html-frame"
+import { ViteFrame, viteFiles } from "@/components/workspace/vite-frame"
 
 const NO_EDITS: ElementEdits = {}
 
@@ -47,6 +48,8 @@ export function SitePreview({ projectId }: { projectId: string }) {
   const browser = preview?.project.frame === "browser"
   const html = preview ? htmlFiles(preview.project.files) : null
   const isHtmlSite = Boolean(html && html.pages.length > 0)
+  const vite = preview ? viteFiles(preview.project.files) : []
+  const isViteSite = Boolean(preview?.project.files.some((file) => file.path === "vite.config.ts" || file.path.startsWith("src/")))
 
   return (
     <div className="flex h-dvh flex-col bg-background">
@@ -73,6 +76,8 @@ export function SitePreview({ projectId }: { projectId: string }) {
             title={`${name} preview`}
             reloadSignal={reloadSignal}
           />
+        ) : preview && isViteSite ? (
+          <ViteFrame files={vite} title={`${name} preview`} reloadSignal={reloadSignal} />
         ) : preview ? (
           browser ? (
             <AppFrame

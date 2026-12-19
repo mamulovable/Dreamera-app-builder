@@ -184,6 +184,7 @@ export function ProjectDialogs({
         open={open && kind === "download"}
         onOpenChange={onOpenChange}
         beforeExport={nothingToSave}
+        platform={project.platform}
       />
     </>
   )

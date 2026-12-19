@@ -105,7 +105,7 @@ export async function setProjectInboxEnabled(project: Project, enabled: boolean)
   if (!project.plan) {
     throw new InboxOpsError("Build the app first, then enable the in-app inbox.")
   }
-  if (project.plan.site?.css) {
+  if (project.plan.site?.css || project.plan.site?.kind === "vite" || project.plan.site?.files) {
     throw new InboxOpsError("In-app inbox is for Expo apps, not HTML sites.")
   }
   const plan: AppPlan = { ...project.plan, inboxEnabled: enabled }

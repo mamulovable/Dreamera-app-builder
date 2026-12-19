@@ -241,6 +241,12 @@ export function exportedProjectFiles(
 ): ExportedFile[] {
   const name = project.plan?.appName || project.title
   const site = project.plan?.site
+  if (site?.kind === "vite" && site.files) {
+    const pages = screens.filter(isRunnable)
+    const files = { ...site.files }
+    for (const screen of pages) files[screen.filePath] = screen.code!
+    return Object.entries(files).map(([path, content]) => ({ path, content }))
+  }
   if (site?.css && site.js) {
     const pages = screens.filter(isRunnable)
     return [

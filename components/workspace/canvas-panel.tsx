@@ -20,12 +20,13 @@ import type { InlineEditor } from "@/hooks/use-inline-editor"
 import { isRunnable, screenRoute, type AppPlan, type ProjectScreen, type ScreenStatus } from "@/lib/agent-protocol"
 import { previewFrameWidth, type PreviewProject } from "@/lib/preview-protocol"
 import type { ProjectPlatform } from "@/lib/projects"
-import { isHtmlWebsite, isMobilePlatform } from "@/lib/projects"
+import { isHtmlWebsite, isMobilePlatform, isStaticWebsite, isViteWebsite } from "@/lib/projects"
 import { activeTheme, type AppTheme } from "@/lib/themes"
 import { canvasScreenSize, SCREEN_GAP, type CanvasScreen } from "@/lib/workspace-data"
 import { cn } from "@/lib/utils"
 import { AppFrame } from "@/components/workspace/app-frame"
 import { HtmlFrame } from "@/components/workspace/html-frame"
+import { ViteFrame, viteFiles } from "@/components/workspace/vite-frame"
 import { ElementAdvancedPanel, ElementPopover } from "@/components/workspace/element-editor"
 import { ThemeSwitcher } from "@/components/workspace/theme-switcher"
 import { Button } from "@/components/ui/button"
@@ -385,7 +386,12 @@ export function CanvasPanel({
               onEditEscape={handleEscape}
               onRetry={onRetryScreen}
               retrying={retryingScreenId === screen.id}
-              html={isHtmlWebsite(platform) ? plan?.site ?? null : null}
+              html={
+                isHtmlWebsite(platform) && plan?.site?.css && plan.site.js
+                  ? { css: plan.site.css, js: plan.site.js }
+                  : null
+              }
+              vite={isViteWebsite(platform)}
             />
           ))}
         </div>
@@ -394,7 +400,7 @@ export function CanvasPanel({
 
         {selected && !drag && !editingScreen && (
           <SelectionToolbar
-            canEdit={selected.runnable && !editor.locked && !isHtmlWebsite(platform)}
+            canEdit={selected.runnable && !editor.locked && !isStaticWebsite(platform)}
             onEdit={() => toggleEditing(selected)}
             style={{
               left: view.x + (selected.x + card.width / 2) * view.zoom,
@@ -609,6 +615,7 @@ function ScreenFrame({
   onRetry,
   retrying,
   html,
+  vite,
 }: {
   screen: CanvasItem
   card: { width: number; height: number }
@@ -631,6 +638,7 @@ function ScreenFrame({
   onRetry?: (screenId: string) => void
   retrying: boolean
   html: { css: string; js: string } | null
+  vite: boolean
 }) {
   return (
     <div
@@ -688,7 +696,13 @@ function ScreenFrame({
             <span className="size-2 rounded-full bg-amber-400" />
             <span className="size-2 rounded-full bg-emerald-400" />
             <span className="ml-2 h-3.5 flex-1 rounded-full bg-white px-2 text-[9px] leading-3.5 text-neutral-400">
-              {html ? (screen.route === "/" ? "index.html" : `${screen.id}.html`) : `${screen.name.toLowerCase().replace(/\s+/g, "-")}.app`}
+              {html
+                ? screen.route === "/"
+                  ? "index.html"
+                  : `${screen.id}.html`
+                : vite
+                  ? `${screen.name.replace(/\s+/g, "")}.tsx`
+                  : `${screen.name.toLowerCase().replace(/\s+/g, "-")}.app`}
             </span>
           </div>
         )}
@@ -721,6 +735,8 @@ function ScreenFrame({
           )}
           {html && screen.runnable && screen.code ? (
             <HtmlFrame css={html.css} js={html.js} page={screen.code} interactive={false} title={screen.name} />
+          ) : vite && screen.runnable ? (
+            <ViteFrame files={viteFiles(app.files)} interactive={false} title={screen.name} />
           ) : screen.runnable ? (
             <AppFrame
               // A frame opens on its route once, so a screen whose route changed needs a new one.

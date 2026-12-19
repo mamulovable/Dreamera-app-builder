@@ -39,7 +39,7 @@ import {
   AGENT_MODE_LABELS,
   AGENT_MODES,
   isAcceptedAsset,
-  isHtmlWebsite,
+  isStaticWebsite,
   MAX_ASSET_SIZE,
   MAX_ASSETS,
   MAX_PROMPT_LENGTH,
@@ -136,7 +136,7 @@ export function ChatPanel({
   // A new session archives the message that held the plan's card, and the plan can still be waiting for confirmation.
   const waitingPlan = (status === "planning" || status === "failed") && !latestPlanId ? agent.plan : null
   const canRetry = !editor.readOnly && (status === "building" || messages.at(-1)?.role === "user")
-  const htmlSite = isHtmlWebsite(platform)
+  const htmlSite = isStaticWebsite(platform)
   const confirmPlan = editor.readOnly
     ? undefined
     : () => {

@@ -5,11 +5,15 @@ import { CheckCircle2Icon, DownloadIcon, Loader2Icon, RotateCwIcon } from "lucid
 
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { isHtmlWebsite, isViteWebsite, type ProjectPlatform } from "@/lib/projects"
 
 type DownloadState = { step: "packaging" } | { step: "done"; fileName: string } | { step: "failed"; message: string }
 
-const SETUP_COMMANDS = `npm install
+const EXPO_SETUP = `npm install
 npx expo start`
+
+const VITE_SETUP = `npm install
+npm run dev`
 
 function fileNameFrom(response: Response) {
   return response.headers.get("content-disposition")?.match(/filename="([^"]+)"/)?.[1] ?? "appforge-project.zip"
@@ -20,13 +24,28 @@ export function DownloadDialog({
   open,
   onOpenChange,
   beforeExport,
+  platform,
 }: {
   projectId: string
   open: boolean
   onOpenChange: (open: boolean) => void
   /** Saves edits still on their way, so the download has them. */
   beforeExport: () => Promise<boolean>
+  platform?: ProjectPlatform
 }) {
+  const vite = platform ? isViteWebsite(platform) : false
+  const html = platform ? isHtmlWebsite(platform) : false
+  const setup = vite ? VITE_SETUP : EXPO_SETUP
+  const description = vite
+    ? "The complete Vite + React + Tailwind project, ready to run on your computer."
+    : html
+      ? "The complete HTML website folder, ready to open or host."
+      : "The complete Expo project, ready to run on your computer."
+  const afterNote = vite
+    ? "Then open the local URL Vite prints. The README has the details."
+    : html
+      ? "Open index.html in a browser, or upload the folder to any static host."
+      : "Then scan the QR code with Expo Go. The README has the details."
   const [state, setState] = React.useState<DownloadState>({ step: "packaging" })
 
   const start = React.useCallback(async () => {
@@ -68,7 +87,7 @@ export function DownloadDialog({
           </span>
           <div className="min-w-0 space-y-0.5">
             <DialogTitle className="text-base font-semibold tracking-tight">Download as ZIP</DialogTitle>
-            <DialogDescription>The complete Expo project, ready to run on your computer.</DialogDescription>
+            <DialogDescription>{description}</DialogDescription>
           </div>
         </DialogHeader>
 
@@ -98,9 +117,13 @@ export function DownloadDialog({
               <span className="min-w-0 truncate">{state.fileName} is downloading.</span>
             </p>
             <div className="space-y-1.5">
-              <p className="text-xs leading-relaxed text-muted-foreground">Unzip it, open a terminal in the folder, and run:</p>
-              <pre className="overflow-x-auto rounded-2xl bg-muted px-3 py-2.5 font-mono text-xs leading-relaxed">{SETUP_COMMANDS}</pre>
-              <p className="text-xs leading-relaxed text-muted-foreground">Then scan the QR code with Expo Go. The README has the details.</p>
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                {html ? "Unzip it, then:" : "Unzip it, open a terminal in the folder, and run:"}
+              </p>
+              {!html && (
+                <pre className="overflow-x-auto rounded-2xl bg-muted px-3 py-2.5 font-mono text-xs leading-relaxed">{setup}</pre>
+              )}
+              <p className="text-xs leading-relaxed text-muted-foreground">{afterNote}</p>
             </div>
             <Button variant="outline" className="h-10 rounded-full" onClick={() => onOpenChange(false)}>
               Done

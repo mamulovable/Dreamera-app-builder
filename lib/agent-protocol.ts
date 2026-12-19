@@ -106,10 +106,19 @@ export type AppPlan = {
   pendingChanges?: PendingChanges | null
   /** Set once the app runs on its CloudHike backend. Everything in here ships inside the app. */
   backend?: AppBackend | null
-  /** Website v2 only. Set once the HTML pages have been built. */
+  /** Website v2 / v3 only. Set once the pages have been built. */
   approved?: boolean
-  /** Website v2 only. The shared stylesheet and script every page uses. */
-  site?: { css: string; js: string }
+  /**
+   * Website shared assets.
+   * - web-v2: `css` + `js`
+   * - web-v3: `kind: "vite"` + `files` (starter template tree)
+   */
+  site?: {
+    css?: string
+    js?: string
+    kind?: "html" | "vite"
+    files?: Record<string, string>
+  }
   /** When true, generated apps include the Ops in-app inbox (bell + /inbox). Off until they enable it. */
   inboxEnabled?: boolean
 }
@@ -117,6 +126,22 @@ export type AppPlan = {
 /** Where a Website v2 page lives. The first page is the site entry. */
 export function htmlPagePath(slug: string, position: number) {
   return position === 0 ? "index.html" : `${slug}.html`
+}
+
+/** Where a Website v3 (Vite) page component lives. */
+export function vitePagePath(slug: string, position: number) {
+  const name = position === 0 ? "Home" : slug.split("-").map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join("")
+  return `src/pages/${name}.tsx`
+}
+
+/** PascalCase page component name for a Vite route. */
+export function vitePageComponentName(slug: string, position: number) {
+  if (position === 0) return "Home"
+  return slug
+    .split("-")
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join("") || "Page"
 }
 
 export type ChatMessage = {

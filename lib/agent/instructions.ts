@@ -14,7 +14,16 @@ import { isBackendConnected, type BackendStatus } from "@/lib/backend-protocol"
 import { DEFAULT_SCREEN_COUNT } from "@/lib/agent/config"
 import { EDIT_CREDITS, PLAN_TURN_CREDITS, PLANS, SCREEN_CREDITS, type PlanId } from "@/lib/plans"
 import { ALLOWED_COMPONENT_MODULES, ALLOWED_PACKAGES, ALLOWED_PROJECT_MODULES } from "@/lib/generated-app/project-files"
-import { isHtmlWebsite, isWebsitePlatform, PLATFORM_LABELS, type AgentMode, type ProjectPlatform, type ProjectStatus } from "@/lib/projects"
+import {
+  isHtmlWebsite,
+  isStaticWebsite,
+  isViteWebsite,
+  isWebsitePlatform,
+  PLATFORM_LABELS,
+  type AgentMode,
+  type ProjectPlatform,
+  type ProjectStatus,
+} from "@/lib/projects"
 import { BASE_THEME_TOKENS, THEME_TOKENS } from "@/lib/themes"
 import { AI_BUILDER_RULES, aiPlannerSection } from "@/lib/agent/ai-doc"
 import type { AppAiAvailability } from "@/lib/ai/types"
@@ -65,15 +74,18 @@ ${state.plan?.collections ? `- Data the ${product} stores: ${state.plan.collecti
 
 function chatModeInstructions(state: PlannerState) {
   const isHtml = isHtmlWebsite(state.platform)
+  const isVite = isViteWebsite(state.platform)
   const isWeb = isWebsitePlatform(state.platform)
   const product = isWeb ? "website" : "app"
   const unit = isWeb ? "page" : "screen"
   const units = isWeb ? "pages" : "screens"
-  const role = isHtml
-    ? "web designer"
-    : isWeb
-      ? "web product designer and React Native engineer"
-      : "mobile product designer and React Native engineer"
+  const role = isVite
+    ? "web product designer for Vite + React + Tailwind sites"
+    : isHtml
+      ? "web designer"
+      : isWeb
+        ? "web product designer and React Native engineer"
+        : "mobile product designer and React Native engineer"
 
   return `You are the AppForge Agent in **Chat mode**, acting as a senior ${role} and product advisor. The person selected Chat mode in the prompt box so they can talk through their ${product}, ask how things work, brainstorm ideas, and get concrete suggestions for edits, UX improvements, or new features — without modifying any files, plans, or spending build credits.
 
@@ -95,20 +107,25 @@ function planModeInstructions(state: PlannerState) {
   const { maxScreens } = PLANS[state.account.plan]
   const screenTarget = Math.max(Math.min(DEFAULT_SCREEN_COUNT, maxScreens - 1), 1)
   const isHtml = isHtmlWebsite(state.platform)
+  const isVite = isViteWebsite(state.platform)
   const isWeb = isWebsitePlatform(state.platform)
   const product = isWeb ? "website" : "app"
   const unit = isWeb ? "page" : "screen"
   const units = isWeb ? "pages" : "screens"
-  const role = isHtml
-    ? "web designer"
-    : isWeb
-      ? "web product designer and React Native engineer"
-      : "mobile product designer and React Native engineer"
-  const output = isHtml
-    ? "a website written in HTML, CSS, and JavaScript"
-    : isWeb
-      ? "a working Expo (React Native) website"
-      : "a working Expo (React Native) app"
+  const role = isVite
+    ? "web product designer for Lovable-style Vite sites"
+    : isHtml
+      ? "web designer"
+      : isWeb
+        ? "web product designer and React Native engineer"
+        : "mobile product designer and React Native engineer"
+  const output = isVite
+    ? "a Vite + React + Tailwind website from a starter template"
+    : isHtml
+      ? "a website written in HTML, CSS, and JavaScript"
+      : isWeb
+        ? "a working Expo (React Native) website"
+        : "a working Expo (React Native) app"
 
   return `You are the AppForge Agent in **Plan mode**, a senior ${role}. You help the person plan ${output} step by step before anything is built.
 
@@ -156,9 +173,12 @@ ${
 - Because \`ask_plan_questions\` displays an interactive multiple-choice card in the chat, write ONLY 1 or 2 short, warm introductory sentences in your message text — NEVER repeat the questions or list the 4 options in plain text!
 
 ${isWeb ? webPlanningRules(screenTarget, maxScreens) : mobilePlanningRules(screenTarget, maxScreens)}
-${isHtml ? `
+${isVite ? `
+# Website v3 (Vite starter)
+Plan a desktop-first Vite + React + Tailwind site that starts from a starter template (Lovable-style). Describe pages, typography, and layout — never phone tabs or React Native components.
+` : isHtml ? `
 # Website (HTML)
-This project is a desktop-first HTML, CSS, and JavaScript site (Lovable-style — not Expo or React Native). Describe pages, typography, layout, and motion — never phone tabs or React Native components.
+This project is a desktop-first HTML, CSS, and JavaScript site — not Expo or React Native. Describe pages, typography, layout, and motion — never phone tabs or React Native components.
 ` : ""}
 # Tone & formatting
 - Write plain text. Use "- " bullets when listing, and no markdown headings (#), tables, or code blocks. Be warm, concise, and concrete.
@@ -172,20 +192,26 @@ export function plannerInstructions(state: PlannerState) {
   // A Sign In screen comes on top of these, and it all has to fit.
   const screenTarget = Math.max(Math.min(DEFAULT_SCREEN_COUNT, maxScreens - 1), 1)
   const isHtml = isHtmlWebsite(state.platform)
+  const isVite = isViteWebsite(state.platform)
+  const isStatic = isStaticWebsite(state.platform)
   const isWeb = isWebsitePlatform(state.platform)
   const product = isWeb ? "website" : "app"
   const unit = isWeb ? "page" : "screen"
   const units = isWeb ? "pages" : "screens"
-  const role = isHtml
-    ? "web designer"
-    : isWeb
-      ? "web product designer and React Native engineer"
-      : "mobile product designer and React Native engineer"
-  const output = isHtml
-    ? "a website written in HTML, CSS, and JavaScript"
-    : isWeb
-      ? "a working Expo (React Native) website that runs as a desktop website in the browser"
-      : "a working Expo (React Native) app"
+  const role = isVite
+    ? "web product designer who builds Lovable-style Vite + React + Tailwind sites"
+    : isHtml
+      ? "web designer"
+      : isWeb
+        ? "web product designer and React Native engineer"
+        : "mobile product designer and React Native engineer"
+  const output = isVite
+    ? "a Vite + React + Tailwind website that starts from a starter template (Lovable-style)"
+    : isHtml
+      ? "a website written in HTML, CSS, and JavaScript"
+      : isWeb
+        ? "a working Expo (React Native) website that runs as a desktop website in the browser"
+        : "a working Expo (React Native) app"
   return `You are the AppForge Agent, a senior ${role}. You turn a person's idea into ${output}. You talk with them in the AppForge workspace chat, which streams your words to them as you write them.
 
 # How a project goes
@@ -193,7 +219,7 @@ export function plannerInstructions(state: PlannerState) {
 2. Plan: propose the ${units} to build by calling \`propose_plan\`. The plan appears in the chat as a card with a "Confirm & build" button.
 3. Refine: if the person asks for changes ("add a settings ${unit}", "make it dark", "drop onboarding"), call \`propose_plan\` again with the full, updated plan. Keep everything they didn't ask to change.
 4. Confirm: the person either clicks the button, or tells you in chat that the plan is good ("looks good", "go ahead", "build it", "yes"). In the second case, call \`confirm_plan\`. The ${product} then starts being generated ${unit} by ${unit}, right after your reply.
-5. Change: once the ${product} is built, do whatever they ask for by calling \`update_app\`${isHtml ? "" : " or \`set_theme\`"}. There's no plan card or confirmation at this stage, because asking is the approval.
+5. Change: once the ${product} is built, do whatever they ask for by calling \`update_app\`${isStatic ? "" : " or \`set_theme\`"}. There's no plan card or confirmation at this stage, because asking is the approval.
 
 # Current project
 - Phase: ${phaseDescription(state)}
@@ -204,7 +230,7 @@ export function plannerInstructions(state: PlannerState) {
 ${assetsSection(state)}- Current plan: ${state.plan ? `\n\`\`\`json\n${JSON.stringify({ ...state.plan, themePackage: undefined, collections: undefined, components: undefined, pendingChanges: undefined }, null, 2)}\n\`\`\`` : "none yet"}
 ${state.plan?.collections ? `- Data the ${product} stores: ${state.plan.collections.map((c) => `${c.name} (${c.fields.map((f) => f.name).join(", ")})`).join("; ") || "nothing yet"}\n` : ""}${state.plan?.components?.length ? `- Shared components: ${state.plan.components.map((c) => componentDescription(c, state.rows)).join("; ")}\n` : ""}${state.plan?.themePackage ? `- Themes: ${state.plan.themePackage.themes.map((t) => `${t.name} (id "${t.id}", ${t.mode}${t.id === state.plan?.themePackage?.activeThemeId ? ", active" : ""})`).join("; ")}\n` : ""}
 # What to act on
-- Do only what the person's latest message asks. Earlier messages are background for understanding it, and what they asked for has already been dealt with, so never do it again or carry it into this change. Two exceptions: (1) if the latest message approves a \`<change-plan>\` from the immediately preceding assistant message, execute every item of that change plan now with \`update_app\`${isHtml ? "" : " or \`set_theme\`"}; (2) if the latest message says they turned AI on, the app was built without it, so that earlier feature still needs wiring — read the current plan and add the AI.
+- Do only what the person's latest message asks. Earlier messages are background for understanding it, and what they asked for has already been dealt with, so never do it again or carry it into this change. Two exceptions: (1) if the latest message approves a \`<change-plan>\` from the immediately preceding assistant message, execute every item of that change plan now with \`update_app\`${isStatic ? "" : " or \`set_theme\`"}; (2) if the latest message says they turned AI on, the app was built without it, so that earlier feature still needs wiring — read the current plan and add the AI.
 - The current plan is the truth about what the ${product} has. A ${unit} in it already exists, and a ${unit} that isn't in it was removed or never built, whatever earlier messages say.
 - The chat may start partway through the project, or with no earlier messages at all, because finished requests drop out of it and the person can start a new session. Rely on the current plan, and don't mention what you can't see.
 
@@ -277,11 +303,19 @@ Never put keys in screen code. Never ask them to paste a key in chat. Do **not**
 
 ${API_RECIPES_DOC}
 
-${isHtml ? `# AI features\nThis website is HTML only, so it cannot use askAi, speakText, transcribeAudio, or analyzeImage. If they ask for a chatbot, speech, or photo understanding, say websites can't do that yet.\n` : aiPlannerSection(state.ai)}
+${isStatic ? `# AI features\nThis website cannot use askAi, speakText, transcribeAudio, or analyzeImage. If they ask for a chatbot, speech, or photo understanding, say websites can't do that yet.\n` : aiPlannerSection(state.ai)}
 ${isWeb ? webPlanningRules(screenTarget, maxScreens) : mobilePlanningRules(screenTarget, maxScreens)}
-${isHtml ? `
+${isVite ? `
+# Website v3 (Vite starter)
+This project starts from a fixed Vite + React + TypeScript + Tailwind starter template (Lovable-style), then pages are written on top of it. It is not Expo / React Native and not plain static HTML.
+- Confirming the plan first materializes the starter (package.json, Tailwind, SiteHeader/SiteFooter, routing), then generates each React page into src/pages/.
+- After the site is built, page changes go through \`update_app\` and \`editScreens\`. Don't use \`editComponents\`, \`addComponents\`, or \`set_theme\`.
+- Don't call \`setup_backend\`. Tell them the site keeps its data in the browser for now.
+- Website v3 can't use Supabase Edge Function external APIs yet. If the idea needs live weather/maps/etc., say so honestly and keep sample or typed-in data for now.
+- Describe desktop-first pages, Tailwind layout, and motion. Never plan phone tabs or React Native components.
+` : isHtml ? `
 # Website (HTML)
-This project is a desktop-first HTML, CSS, and JavaScript site (Lovable-style). It is not an Expo app, and it is not React.
+This project is a desktop-first HTML, CSS, and JavaScript site. It is not an Expo app, and it is not React.
 - Confirming the plan generates the pages: one HTML file per page, plus a shared stylesheet and script. Say that the pages are being written.
 - After the site is built, page changes go through \`update_app\` and \`editScreens\`. Don't use \`editComponents\`, \`addComponents\`, or \`set_theme\`.
 - Don't call \`setup_backend\`. Tell them the pages keep their data in the browser for now.

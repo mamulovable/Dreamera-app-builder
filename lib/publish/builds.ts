@@ -240,11 +240,13 @@ async function sendToExpo(project: Project, build: AppBuild, expoToken: string, 
 /** Saves the build and starts it on EAS. */
 export async function startBuild(project: Project, userId: number, format: AppBuildFormat, version: string): Promise<PublishResult> {
   const platform = FORMAT_PLATFORM[format]
-  if (project.platform === "web" || project.platform === "web-v2") {
+  if (project.platform === "web" || project.platform === "web-v2" || project.platform === "web-v3") {
     throw new PublishBlockedError(
-      project.platform === "web-v2"
-        ? "Website downloads as HTML. Publishing it to a live address isn't connected yet."
-        : "Website projects publish as a website, not as an app store build."
+      project.platform === "web-v3"
+        ? "Website v3 downloads as a Vite project. Store publishing isn't available for it."
+        : project.platform === "web-v2"
+          ? "Website downloads as HTML. Publishing it to a live address isn't connected yet."
+          : "Website projects publish as a website, not as an app store build."
     )
   }
   if (project.platform !== "ios-android" && project.platform !== platform) {

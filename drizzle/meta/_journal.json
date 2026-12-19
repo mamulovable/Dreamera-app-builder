@@ -204,6 +204,13 @@
       "when": 1796400000000,
       "tag": "0028_ops_inbox",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1796500000000,
+      "tag": "0029_web_v3_platform",
+      "breakpoints": true
     }
   ]
 }

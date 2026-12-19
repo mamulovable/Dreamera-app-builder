@@ -37,7 +37,7 @@ import {
   listSupabaseSecretNames,
   normalizeExternalSecretName,
 } from "@/lib/powers/supabase/management"
-import { isHtmlWebsite, MAX_PROJECT_NAME_LENGTH } from "@/lib/projects"
+import { isHtmlWebsite, isStaticWebsite, isViteWebsite, MAX_PROJECT_NAME_LENGTH } from "@/lib/projects"
 import { HEX_COLOR, themeFromDesign } from "@/lib/themes"
 
 type PlannerContext = Omit<PlannerState, "rows"> & {
@@ -243,7 +243,7 @@ const proposePlan = tool<typeof planSchema, PlannerContext>({
     ctx.status = "planning"
     ctx.proposedPlan = plan
     ctx.run.emit({ type: "plan", plan })
-    const noun = isHtmlWebsite(ctx.platform) ? "pages" : "screens"
+    const noun = isStaticWebsite(ctx.platform) ? "pages" : "screens"
     return `Plan saved. The person now sees it as a card listing all ${plan.screens.length} ${noun}, with a "Confirm & build" button.`
   },
 })
@@ -260,7 +260,7 @@ const confirmPlan = tool<z.ZodObject<Record<string, never>>, PlannerContext>({
     const missing = creditsMissing(ctx, ctx.plan)
     if (missing) return `Not started: ${missing}`
     ctx.confirmed = true
-    const noun = isHtmlWebsite(ctx.platform) ? "page" : "screen"
+    const noun = isStaticWebsite(ctx.platform) ? "page" : "screen"
     return `Confirmed. The build starts right after your reply, one ${noun} at a time.`
   },
 })
@@ -327,7 +327,11 @@ const setupBackend = tool<typeof backendSchema, PlannerContext>({
   parameters: backendSchema,
   async execute({ services, sharedCollections, acceptEmailPolicy }, runContext) {
     const ctx = runContext!.context
-    if (isHtmlWebsite(ctx.platform)) return "Website doesn't connect CloudHike yet. The pages keep their data in the browser."
+    if (isStaticWebsite(ctx.platform)) {
+      return isViteWebsite(ctx.platform)
+        ? "Website v3 doesn't connect CloudHike yet. The Vite site keeps its data in the browser for now."
+        : "Website doesn't connect CloudHike yet. The pages keep their data in the browser."
+    }
     if (ctx.status === "building") return "The app is being built right now, and the backend is set up when that finishes."
     if (ctx.builtScreens === 0) return "No screens are built yet. The backend is set up on its own once the build finishes."
     if (!ctx.backend.accountConnected || ctx.backend.state === "disconnected") {
@@ -461,12 +465,14 @@ const readProjectFile = tool<typeof readFileSchema, PlannerContext>({
 
     if (target === "site.css" && ctx.plan?.site?.css) return `# site.css\n${ctx.plan.site.css}`
     if (target === "site.js" && ctx.plan?.site?.js) return `# site.js\n${ctx.plan.site.js}`
+    if (ctx.plan?.site?.files?.[target]) return `# ${target}\n${ctx.plan.site.files[target]}`
 
     const available = [
       ...ctx.rows.filter((r) => r.code).map((r) => r.filePath),
       ...(ctx.plan?.components?.map((c) => componentFilePath(c.name)) ?? []),
       ...(ctx.plan?.site?.css ? ["site.css"] : []),
       ...(ctx.plan?.site?.js ? ["site.js"] : []),
+      ...Object.keys(ctx.plan?.site?.files ?? {}),
     ]
     return available.length > 0
       ? `File "${target}" not found. Available files: ${available.join(", ")}`
@@ -510,8 +516,8 @@ const requestSecret = tool<typeof requestSecretSchema, PlannerContext>({
   parameters: requestSecretSchema,
   async execute({ name, label, reason }, runContext) {
     const ctx = runContext!.context
-    if (isHtmlWebsite(ctx.platform)) {
-      return "Website can't call live third-party APIs through Supabase Edge Functions yet. Keep the site on sample or typed-in data."
+    if (isStaticWebsite(ctx.platform)) {
+      return "This website can't call live third-party APIs through Supabase Edge Functions yet. Keep the site on sample or typed-in data."
     }
     const normalized = normalizeExternalSecretName(name) ?? normalizeSecretName(name)
     if (!normalized) {
@@ -614,8 +620,8 @@ const enableInbox = tool<z.ZodObject<Record<string, never>>, PlannerContext>({
   parameters: z.object({}),
   async execute(_input, runContext) {
     const ctx = runContext!.context
-    if (isHtmlWebsite(ctx.platform)) {
-      return "In-app inbox is for Expo apps, not HTML sites."
+    if (isStaticWebsite(ctx.platform)) {
+      return "In-app inbox is for Expo apps, not static websites."
     }
     if (!ctx.plan || ctx.builtScreens === 0) {
       return "Build the app first, then call enable_inbox so the bell can be added."
@@ -657,7 +663,11 @@ const fetchDocs = tool<typeof fetchDocsSchema, PlannerContext>({
 
 function toolsForTurn(ctx: PlannerContext) {
   if (ctx.mode === "chat") {
-    const hasFiles = ctx.builtScreens > 0 || Boolean(ctx.plan?.components?.length) || Boolean(ctx.plan?.site?.css)
+    const hasFiles =
+      ctx.builtScreens > 0 ||
+      Boolean(ctx.plan?.components?.length) ||
+      Boolean(ctx.plan?.site?.css) ||
+      Boolean(ctx.plan?.site?.files)
     return hasFiles
       ? [readProjectFile, listPowersTool, listSupabaseSecretsTool, fetchDocs]
       : [listPowersTool, listSupabaseSecretsTool, fetchDocs]

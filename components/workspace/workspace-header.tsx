@@ -74,7 +74,7 @@ export function WorkspaceHeader({
   credits: number
   backend: BackendStatus
   aiEnabled: boolean
-  /** Website v2 has no AI functions, so the button stays hidden. */
+  /** HTML / Vite websites have no AI functions, so the button stays hidden. */
   showAi: boolean
   /** Someone the project was shared with, who can look and download but not change it. */
   readOnly: boolean

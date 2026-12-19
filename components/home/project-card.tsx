@@ -5,7 +5,8 @@ import { formatDistanceToNowStrict } from "date-fns"
 import { ClockIcon, GlobeIcon, ImageOffIcon, SparklesIcon } from "lucide-react"
 
 import { demoStorageId, type useProjectPreview } from "@/hooks/use-project-preview"
-import { isHtmlWebsite, isWebsitePlatform, STATUS_STYLES, type ProjectSummary } from "@/lib/projects"
+import { isHtmlWebsite, isViteWebsite, isWebsitePlatform, STATUS_STYLES, type ProjectSummary } from "@/lib/projects"
+import { ViteFrame, viteFiles } from "@/components/workspace/vite-frame"
 import type { ElementEdits } from "@/lib/preview-protocol"
 import { cn } from "@/lib/utils"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -167,6 +168,11 @@ function CardScreen({
     const site = htmlFiles(state.preview.project.files)
     if (site.pages.length === 0) return <div className="size-full bg-white" />
     return <HtmlFrame css={site.css} js={site.js} pages={site.pages} interactive={false} title={`${project.name} preview`} />
+  }
+  if (isViteWebsite(project.platform)) {
+    const files = viteFiles(state.preview.project.files)
+    if (files.length === 0) return <div className="size-full bg-white" />
+    return <ViteFrame files={files} interactive={false} title={`${project.name} preview`} />
   }
   return (
     <AppFrame

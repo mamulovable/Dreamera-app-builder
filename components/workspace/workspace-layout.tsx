@@ -9,7 +9,7 @@ import { useWebPublish } from "@/hooks/use-web-publish"
 import { useAuth } from "@/lib/auth-client"
 import { projectSlug } from "@/lib/generated-app/export-project"
 import { generatedAppFiles, previewProject } from "@/lib/generated-app/project-files"
-import { isHtmlWebsite } from "@/lib/projects"
+import { isStaticWebsite } from "@/lib/projects"
 import { isRunnable, type AppPlan, type ChatMessage, type ProjectScreen } from "@/lib/agent-protocol"
 import type { BackendConnectResult, BackendStatus } from "@/lib/backend-protocol"
 import type { GitHubConnectResult } from "@/lib/github-protocol"
@@ -169,7 +169,7 @@ export function WorkspaceLayout({
       credits={user?.credits ?? credits}
       backend={agent.backend}
       aiEnabled={aiEnabled}
-      showAi={!isHtmlWebsite(project.platform)}
+      showAi={!isStaticWebsite(project.platform)}
       readOnly={readOnly}
       busy={agent.busy}
       onRenamed={(name) => {
@@ -199,6 +199,7 @@ export function WorkspaceLayout({
         open={downloadDialogOpen}
         onOpenChange={setDownloadDialogOpen}
         beforeExport={editor.retrySave}
+        platform={project.platform}
       />
       {!readOnly && (
         <>
