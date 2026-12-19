@@ -663,7 +663,11 @@ const fetchDocs = tool<typeof fetchDocsSchema, PlannerContext>({
 
 function toolsForTurn(ctx: PlannerContext) {
   if (ctx.mode === "chat") {
-    const hasFiles = ctx.builtScreens > 0 || Boolean(ctx.plan?.components?.length) || Boolean(ctx.plan?.site?.css)
+    const hasFiles =
+      ctx.builtScreens > 0 ||
+      Boolean(ctx.plan?.components?.length) ||
+      Boolean(ctx.plan?.site?.css) ||
+      Boolean(ctx.plan?.site?.files)
     return hasFiles
       ? [readProjectFile, listPowersTool, listSupabaseSecretsTool, fetchDocs]
       : [listPowersTool, listSupabaseSecretsTool, fetchDocs]
