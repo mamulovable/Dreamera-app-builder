@@ -105,6 +105,10 @@ export function HtmlFrame({
 }
 
 export function htmlFiles(files: PreviewFile[]) {
+  // Website v3 also ships index.html, but that file is a Vite shell, not a page.
+  if (files.some((file) => file.path === "vite.config.ts")) {
+    return { css: "", js: "", pages: [] }
+  }
   return {
     css: files.find((file) => file.path === "styles.css")?.code ?? "",
     js: files.find((file) => file.path === "site.js")?.code ?? "",
