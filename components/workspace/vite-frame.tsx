@@ -14,19 +14,22 @@ export function ViteFrame({
   interactive = true,
   title,
   reloadSignal = 0,
+  route = "/",
   className,
 }: {
   files: PreviewFile[]
   interactive?: boolean
   title: string
   reloadSignal?: number
+  /** Page to open first. Canvas cards pass the screen route. */
+  route?: string
   className?: string
 }) {
-  const srcDoc = React.useMemo(() => vitePreviewDocument(files), [files])
+  const srcDoc = React.useMemo(() => vitePreviewDocument(files, route), [files, route])
 
   return (
     <iframe
-      key={reloadSignal}
+      key={`${route}:${reloadSignal}`}
       title={title}
       sandbox="allow-scripts allow-popups"
       srcDoc={srcDoc}
@@ -39,7 +42,7 @@ export function viteFiles(files: PreviewFile[]) {
   return files.filter((file) => file.path !== "README.md" && file.path !== ".gitignore")
 }
 
-function vitePreviewDocument(files: PreviewFile[]) {
+function vitePreviewDocument(files: PreviewFile[], route = "/") {
   const map = Object.fromEntries(files.map((file) => [file.path.replace(/^\.\//, ""), file.code]))
   const css = map["src/index.css"] ?? ""
   const pages = Object.entries(map)
@@ -59,6 +62,7 @@ function vitePreviewDocument(files: PreviewFile[]) {
     footer: map["src/components/SiteFooter.tsx"] ?? `export function SiteFooter(){ return null; }`,
     app: map["src/App.tsx"] ?? defaultApp(),
     pages,
+    route: route || "/",
   }
 
   return `<!doctype html>
@@ -137,7 +141,7 @@ window.__VITE_PAYLOAD__ = ${JSON.stringify(payload).replace(/</g, "\\u003c")};
     const React = window.React;
     const { useState, useEffect, useMemo, useRef, useCallback } = React;
     const { createRoot } = ReactDOM;
-    const { HashRouter, Routes, Route, Link, NavLink, useNavigate, useLocation, useParams } = ReactRouterDOM;
+    const { MemoryRouter, Routes, Route, Link, NavLink, useNavigate, useLocation, useParams } = ReactRouterDOM;
     const payload = window.__VITE_PAYLOAD__;
 
     function flattenClass(value, out) {
@@ -224,7 +228,7 @@ window.__VITE_PAYLOAD__ = ${JSON.stringify(payload).replace(/</g, "\\u003c")};
         useMemo: useMemo,
         useRef: useRef,
         useCallback: useCallback,
-        HashRouter: HashRouter,
+        MemoryRouter: MemoryRouter,
         Routes: Routes,
         Route: Route,
         Link: Link,
@@ -305,7 +309,7 @@ window.__VITE_PAYLOAD__ = ${JSON.stringify(payload).replace(/</g, "\\u003c")};
     };
 
     createRoot(document.getElementById("root")).render(
-      React.createElement(HashRouter, null, React.createElement(App))
+      React.createElement(MemoryRouter, { initialEntries: [payload.route || "/"] }, React.createElement(App))
     );
   } catch (error) {
     showPreviewError(error);
