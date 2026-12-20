@@ -736,7 +736,7 @@ function ScreenFrame({
           {html && screen.runnable && screen.code ? (
             <HtmlFrame css={html.css} js={html.js} page={screen.code} interactive={false} title={screen.name} />
           ) : vite && screen.runnable ? (
-            <ViteFrame files={viteFiles(app.files)} interactive={false} title={screen.name} />
+            <ViteFrame files={viteFiles(app.files)} interactive={false} title={screen.name} route={screen.route} />
           ) : screen.runnable ? (
             <AppFrame
               // A frame opens on its route once, so a screen whose route changed needs a new one.
