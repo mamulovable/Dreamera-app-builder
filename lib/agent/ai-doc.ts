@@ -43,7 +43,7 @@ export function aiPlannerSection(ai: AppAiAvailability) {
     ai.text ? `written replies (${AI_TEXT_CREDITS} credit, Groq on the server)` : "written replies are not set up on this server",
     ai.voice ? `speech to text (${AI_VOICE_CREDITS} credit, Groq Whisper on the server)` : "speech to text is not set up on this server",
     ai.speech ? `text to speech (${AI_SPEECH_CREDITS} credit a line, Groq Orpheus on the server)` : "text to speech is not set up on this server",
-    ai.vision ? `photo questions (${AI_VISION_CREDITS} credits, Groq vision on the server)` : "photo questions are not set up on this server",
+    ai.vision ? `photo questions (${AI_VISION_CREDITS} ${AI_VISION_CREDITS === 1 ? "credit" : "credits"}, Groq vision on the server)` : "photo questions are not set up on this server",
   ]
   const state = ai.enabled
     ? "allowed. Screens may call askAi, speakText, transcribeAudio, and analyzeImage from @/lib/ai."

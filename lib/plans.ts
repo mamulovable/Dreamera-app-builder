@@ -115,6 +115,8 @@ export const EDIT_CREDITS = 1
 /** One Plan or Build mode planner message (Chat mode is free). */
 export const PLAN_TURN_CREDITS = 1
 export const IMAGE_CREDITS = 1
+/** Images one app may generate during a build before it asks the person. */
+export const AUTO_IMAGE_LIMIT = 7
 export const SMALL_APP_CREDITS = 4 * SCREEN_CREDITS
 
 /** One text reply from a generated app. */
@@ -123,8 +125,8 @@ export const AI_TEXT_CREDITS = 1
 export const AI_VOICE_CREDITS = 1
 /** One spoken line from a generated app. A longer passage is several lines. */
 export const AI_SPEECH_CREDITS = 1
-/** One photo question from a generated app. */
-export const AI_VISION_CREDITS = 2
+/** One photo question from a generated app, and one prompt drafted from a reference image. */
+export const AI_VISION_CREDITS = 1
 /** How many AI credits one app can spend in a UTC day, so a published app can't empty the account. */
 export const AI_DAILY_CREDIT_CAP = 200
 

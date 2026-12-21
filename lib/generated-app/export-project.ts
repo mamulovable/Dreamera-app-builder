@@ -125,6 +125,10 @@ function packageFile(slug: string, sources: { code: string }[]) {
       },
       dependencies: Object.fromEntries(Object.entries(dependencies).sort(([a], [b]) => a.localeCompare(b))),
       devDependencies: { "@types/react": "~19.1.10", typescript: "~5.9.2" },
+      // xml2js asks for sax >=0.6.0, so a fresh install picks sax 2, which needs Node 22.
+      // Expo SDK 54 builds on EAS run Node 20, and xml2js still expects the sax 1 API.
+      resolutions: { sax: "1.8.1" },
+      overrides: { sax: "1.8.1" },
     },
     null,
     2

@@ -591,12 +591,18 @@ function ImagePromptForm({
   onSubmit: (prompt: string) => Promise<boolean>
 }) {
   const [prompt, setPrompt] = React.useState("")
+  const submittingRef = React.useRef(false)
 
   async function submit(event: React.FormEvent) {
     event.preventDefault()
     const content = prompt.trim()
-    if (!content || busy || disabled) return
-    if (await onSubmit(content)) setPrompt("")
+    if (!content || busy || disabled || submittingRef.current) return
+    submittingRef.current = true
+    try {
+      if (await onSubmit(content)) setPrompt("")
+    } finally {
+      submittingRef.current = false
+    }
   }
 
   return (

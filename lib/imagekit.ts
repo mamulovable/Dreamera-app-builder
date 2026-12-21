@@ -8,22 +8,34 @@
 
 import { createHash, randomUUID } from "node:crypto"
 
+import { eq, sql } from "drizzle-orm"
 import ImageKit, { toFile } from "@imagekit/nodejs"
 
+import { db, projects } from "@/db"
 import {
   ImageGenerationError,
   cleanImagePrompt,
+  generatedImageStored,
   imageSlug,
   isImageGenerationEnabled,
   placeholderImageUrl,
   storeGeneratedImage,
 } from "@/lib/ai-image"
+import { chargeForGeneratedImage, refundGeneratedImage } from "@/lib/billing/credits"
+import { AUTO_IMAGE_LIMIT } from "@/lib/plans"
 
 /** Can take up to a minute, according to ImageKit. */
 const AI_TIMEOUT_MS = 90_000
 const POLL_INTERVAL_MS = 3_000
-/** The most images one build step generates. */
-const MAX_IMAGES_PER_STEP = 8
+/** The most images one build step generates, after the person has approved going past the automatic limit. */
+const MAX_IMAGES_PER_STEP = 24
+
+/** The build stopped so the person can approve more generated images. */
+export class ImageApprovalNeeded extends Error {
+  constructor(readonly made: number) {
+    super("This app needs approval before it generates more images.")
+  }
+}
 
 /** Marker the agent writes. The build replaces it with a real ImageKit URL. */
 const GENERATED_IMAGE_PATH = "generated-prompt-"
@@ -280,22 +292,73 @@ export async function fillGeneratedImages<T>(projectId: string, value: T): Promi
     })
   )
 
+  const [project] = await db
+    .select({ userId: projects.userId, plan: projects.plan })
+    .from(projects)
+    .where(eq(projects.id, projectId))
+  if (!project?.plan) throw new Error(`Project ${projectId} has no plan to fill images for.`)
+
+  let made = project.plan.generatedImages ?? 0
+  const approved = project.plan.extraImagesApproved === true
+  const declined = project.plan.extraImagesDeclined === true
   const finished = new Map<string, string>()
-  await Promise.all(
-    [...written].slice(0, MAX_IMAGES_PER_STEP).map(async ([url, { prompt, name }]) => {
+
+  // One at a time, so the automatic limit and the credit charge stay exact.
+  for (const [url, { prompt, name }] of [...written].slice(0, MAX_IMAGES_PER_STEP)) {
+    const hash = createHash("sha1").update(cleanImagePrompt(prompt)).digest("hex").slice(0, 8)
+    const slug = name.split("/").pop()!.replace(/\.\w+$/, "").toLowerCase().replace(/[^a-z0-9-]+/g, "-").slice(0, 40) || imageSlug(prompt)
+    // One picture per prompt, even when the agent writes it again under another file name.
+    const key = `generated/${projectId}/${hash}.jpg`
+    const legacyKey = `generated/${projectId}/${slug}-${hash}.jpg`
+    try {
+      let storeKey = key
+      let reused = await generatedImageStored(key)
+      if (!reused && (await generatedImageStored(legacyKey))) {
+        reused = true
+        storeKey = legacyKey
+      }
+      const chargeKey = reused && storeKey === legacyKey ? legacyKey : hash
+      if (!reused && declined && made >= AUTO_IMAGE_LIMIT) {
+        finished.set(url, placeholderImageUrl(prompt))
+        continue
+      }
+      if (!reused && !approved && made >= AUTO_IMAGE_LIMIT) throw new ImageApprovalNeeded(made)
+
+      // A saved picture was charged when it was first made. Charge again only when that charge was refunded.
+      if (!(await chargeForGeneratedImage(project.userId, projectId, chargeKey))) {
+        finished.set(url, placeholderImageUrl(prompt))
+        continue
+      }
+
       try {
-        const hash = createHash("sha1").update(cleanImagePrompt(prompt)).digest("hex").slice(0, 8)
-        const slug = name.split("/").pop()!.replace(/\.\w+$/, "").toLowerCase().replace(/[^a-z0-9-]+/g, "-").slice(0, 40) || imageSlug(prompt)
-        const stored = await storeGeneratedImage(prompt, {
-          key: `generated/${projectId}/${slug}-${hash}.jpg`,
-          reuseExisting: true,
-        })
+        const stored = await storeGeneratedImage(prompt, { key: storeKey, reuseExisting: true })
         finished.set(url, await readyDeliveryUrl(stored))
       } catch (cause) {
-        console.error(`Generating an image for a build failed: "${prompt}"`, cause)
-        finished.set(url, placeholderImageUrl(prompt))
+        if (!reused) {
+          await refundGeneratedImage(project.userId, projectId, chargeKey).catch((refundError) => {
+            console.error(`Refunding a failed build image failed: ${storeKey}`, refundError)
+          })
+        }
+        throw cause
       }
-    })
-  )
+
+      if (!reused) {
+        made += 1
+        await db
+          .update(projects)
+          .set({
+            plan: sql`jsonb_set(coalesce(${projects.plan}, '{}'::jsonb), '{generatedImages}', to_jsonb(${made}::int))`,
+          })
+          .where(eq(projects.id, projectId))
+      }
+    } catch (cause) {
+      if (cause instanceof ImageApprovalNeeded) throw cause
+      console.error(`Generating an image for a build failed: "${prompt}"`, cause)
+      finished.set(url, placeholderImageUrl(prompt))
+    }
+  }
+  if ([...written].length > MAX_IMAGES_PER_STEP && !approved && made >= AUTO_IMAGE_LIMIT && !declined) {
+    throw new ImageApprovalNeeded(made)
+  }
   return mapStrings(value, (text) => replaceWrittenUrls(text, ({ url, prompt }) => finished.get(url) ?? placeholderImageUrl(decodedPrompt(prompt))))
 }

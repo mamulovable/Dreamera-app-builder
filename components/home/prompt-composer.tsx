@@ -19,7 +19,7 @@ import {
 } from "lucide-react"
 
 import { useAuth } from "@/lib/auth-client"
-import { isUpgradeReason } from "@/lib/plans"
+import { IMAGE_CREDITS, isUpgradeReason } from "@/lib/plans"
 import { QUICK_PROMPTS } from "@/lib/home-data"
 import {
   ACCEPTED_ASSET_TYPES,
@@ -76,6 +76,11 @@ type SubmitStatus =
   | { phase: "uploading"; progress: number }
   | { phase: "creating" }
   | { phase: "redirecting" }
+
+function isPromptImage(file: File) {
+  if (file.type.startsWith("image/")) return true
+  return /\.(jpe?g|png|webp|gif)$/i.test(file.name)
+}
 
 function formatBytes(bytes: number) {
   if (bytes < 1024) return `${bytes} B`
@@ -136,7 +141,8 @@ export function PromptComposer() {
   const [isDragging, setIsDragging] = React.useState(false)
   const [previewFile, setPreviewFile] = React.useState<PromptFile | null>(null)
   const [submitStatus, setSubmitStatus] = React.useState<SubmitStatus>({ phase: "idle" })
-  const isSubmitting = submitStatus.phase !== "idle"
+  const [drafting, setDrafting] = React.useState(false)
+  const isSubmitting = submitStatus.phase !== "idle" || drafting
 
   const textareaRef = React.useRef<HTMLTextAreaElement>(null)
   const fileInputRef = React.useRef<HTMLInputElement>(null)
@@ -146,9 +152,7 @@ export function PromptComposer() {
 
   // Revoke any remaining object URLs on unmount.
   const filesRef = React.useRef(files)
-  React.useEffect(() => {
-    filesRef.current = files
-  }, [files])
+  filesRef.current = files
   React.useEffect(
     () => () =>
       filesRef.current.forEach(
@@ -158,6 +162,12 @@ export function PromptComposer() {
   )
 
   const canSubmit = prompt.trim().length > 0 && !isSubmitting
+  const referenceImage = files.find((item) => isPromptImage(item.file)) ?? null
+  const canDraft = Boolean(referenceImage) && !isSubmitting
+  const autoDraftedId = React.useRef<string | null>(null)
+  const draftingRef = React.useRef(false)
+  const promptRef = React.useRef(prompt)
+  promptRef.current = prompt
 
   function addFiles(incoming: FileList | File[]) {
     const list = Array.from(incoming)
@@ -184,9 +194,7 @@ export function PromptComposer() {
       ...accepted.map((file) => ({
         id: crypto.randomUUID(),
         file,
-        previewUrl: file.type.startsWith("image/")
-          ? URL.createObjectURL(file)
-          : undefined,
+        previewUrl: isPromptImage(file) ? URL.createObjectURL(file) : undefined,
       })),
     ])
   }
@@ -208,6 +216,57 @@ export function PromptComposer() {
 
   // Guards against a double submit before the status state has re-rendered.
   const submittingRef = React.useRef(false)
+
+  // An uploaded reference with an empty prompt is drafted into the box for review.
+  React.useEffect(() => {
+    if (isSessionPending || !referenceImage || prompt.trim() || drafting || autoDraftedId.current === referenceImage.id) return
+    autoDraftedId.current = referenceImage.id
+    void draftPromptFromImage()
+    // draftPromptFromImage reads the latest files and session.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [referenceImage, prompt, drafting, isSessionPending, user])
+
+  async function draftPromptFromImage() {
+    const image = filesRef.current.find((item) => isPromptImage(item.file))
+    if (!image || draftingRef.current || submittingRef.current) return
+    if (!user) {
+      openSignIn("sign-in", {
+        reason: "Sign in to draft a prompt from your image.",
+        onSuccess: draftPromptFromImage,
+      })
+      return
+    }
+
+    draftingRef.current = true
+    setDrafting(true)
+    setError(null)
+    try {
+      const body = new FormData()
+      body.append("file", image.file)
+      const response = await fetch("/api/prompt-from-image", { method: "POST", body })
+      const data = (await response.json().catch(() => null)) as { prompt?: string; error?: string; code?: string } | null
+      if (response.status === 401) {
+        openSignIn("sign-in", {
+          reason: "Your session has expired. Sign in again to draft a prompt from your image.",
+          onSuccess: draftPromptFromImage,
+        })
+        return
+      }
+      if (!response.ok || !data?.prompt) {
+        if (isUpgradeReason(data?.code)) openUpgrade(data.code)
+        throw new Error(data?.error || "Couldn't draft a prompt from that image.")
+      }
+      if (!promptRef.current.trim()) setPrompt(data.prompt.slice(0, MAX_PROMPT_LENGTH))
+      void refreshAccount()
+      textareaRef.current?.focus()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't draft a prompt from that image.")
+      void refreshAccount()
+    } finally {
+      draftingRef.current = false
+      setDrafting(false)
+    }
+  }
 
   async function createApp() {
     const draft = draftRef.current
@@ -417,6 +476,29 @@ export function PromptComposer() {
               </div>
             )}
 
+            {referenceImage && (
+              <div className="flex items-center justify-between gap-2 px-2 pt-2">
+                <p className="text-xs text-muted-foreground">
+                  {drafting
+                    ? "Drafting a prompt from your image…"
+                    : prompt.trim()
+                      ? `Draft a new prompt from the image for ${IMAGE_CREDITS} credit, then edit it before you send.`
+                      : `No prompt yet. A prompt from this image costs ${IMAGE_CREDITS} credit.`}
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-8 shrink-0 rounded-full"
+                  disabled={!canDraft}
+                  onClick={() => void draftPromptFromImage()}
+                >
+                  {drafting ? <Spinner className="size-3.5" /> : <ImageIcon className="size-3.5" />}
+                  {drafting ? "Drafting…" : "Draft prompt"}
+                </Button>
+              </div>
+            )}
+
             {files.length > 0 && (
               <AttachmentGroup className="px-2 pt-2 pb-1">
                 {files.map((item) => (
@@ -444,7 +526,9 @@ export function PromptComposer() {
               maxLength={MAX_PROMPT_LENGTH}
               rows={3}
               placeholder={
-                mode === "plan"
+                drafting
+                  ? "Drafting a prompt from your image…"
+                  : mode === "plan"
                   ? "Describe what you want to build — we'll plan step by step from app name to final result…"
                   : mode === "chat"
                     ? "Chat about your app idea — explore features, ask questions, or brainstorm…"

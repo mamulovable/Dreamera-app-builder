@@ -9,6 +9,7 @@ import {
   EDIT_CREDITS,
   FREE_DAILY_CREDITS,
   FREE_DAILY_MONTHLY_CAP,
+  IMAGE_CREDITS,
   PLAN_TURN_CREDITS,
   PLANS,
   SCREEN_CREDITS,
@@ -196,6 +197,66 @@ export async function chargeForScreenRetry(project: Pick<Project, "id" | "userId
     })
   }
   return { id, credits }
+}
+
+function imageChargeBase(projectId: string, key: string) {
+  return `image:${projectId}:${key}`
+}
+
+function isUniqueViolation(cause: unknown) {
+  const code = (cause as { code?: string; cause?: { code?: string } } | null)?.code
+    ?? (cause as { cause?: { code?: string } } | null)?.cause?.code
+  return code === "23505"
+}
+
+/**
+ * Charges one credit for a generated picture. A retry of the same object does not charge again,
+ * unless the earlier charge was refunded after a failure. Returns false when they cannot pay.
+ */
+export async function chargeForGeneratedImage(userId: number, projectId: string, key: string) {
+  const base = imageChargeBase(projectId, key)
+  for (let attempt = 1; attempt <= 12; attempt++) {
+    const reference = attempt === 1 ? base : `${base}:${attempt}`
+    const [spend] = await db
+      .select({ id: creditTransactions.id })
+      .from(creditTransactions)
+      .where(eq(creditTransactions.reference, reference))
+    const [refund] = await db
+      .select({ id: creditTransactions.id })
+      .from(creditTransactions)
+      .where(eq(creditTransactions.reference, `refund:${reference}`))
+    if (spend && !refund) return true
+    if (spend && refund) continue
+    try {
+      await spendCredits(userId, IMAGE_CREDITS, { reason: "image", projectId, reference })
+      return true
+    } catch (cause) {
+      if (cause instanceof PlanLimitError) return false
+      if (isUniqueViolation(cause)) return true
+      throw cause
+    }
+  }
+  return false
+}
+
+/** Gives back the credit for a picture that was charged and then could not be delivered. */
+export async function refundGeneratedImage(userId: number, projectId: string, key: string) {
+  const base = imageChargeBase(projectId, key)
+  for (let attempt = 12; attempt >= 1; attempt--) {
+    const reference = attempt === 1 ? base : `${base}:${attempt}`
+    const [spend] = await db
+      .select({ id: creditTransactions.id })
+      .from(creditTransactions)
+      .where(eq(creditTransactions.reference, reference))
+    const [refund] = await db
+      .select({ id: creditTransactions.id })
+      .from(creditTransactions)
+      .where(eq(creditTransactions.reference, `refund:${reference}`))
+    if (spend && !refund) {
+      await refundCredits(userId, IMAGE_CREDITS, { projectId, reference: `refund:${reference}` })
+      return
+    }
+  }
 }
 
 /** Charges one Plan/Build mode planner turn. Chat mode stays free. */

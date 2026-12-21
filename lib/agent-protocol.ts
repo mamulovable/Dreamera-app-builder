@@ -121,6 +121,14 @@ export type AppPlan = {
   }
   /** When true, generated apps include the Ops in-app inbox (bell + /inbox). Off until they enable it. */
   inboxEnabled?: boolean
+  /** New pictures this app has generated. A picture that was already saved is not counted again. */
+  generatedImages?: number
+  /** The person approved generating more than the automatic limit. */
+  extraImagesApproved?: boolean
+  /** The person chose placeholders instead of generating more than the automatic limit. */
+  extraImagesDeclined?: boolean
+  /** Set while a build is waiting for that choice. */
+  imageApproval?: { made: number } | null
 }
 
 /** Where a Website v2 page lives. The first page is the site entry. */
@@ -361,6 +369,10 @@ export type AgentRequest =
   | { action: "start" }
   | { action: "message"; content: string; mode?: AgentMode; element?: ElementContext; assets?: MessageAsset[] }
   | { action: "confirm" }
+  /** Generate the images past the automatic limit, then keep building. */
+  | { action: "approve-images" }
+  /** Keep building with placeholders instead of more generated images. */
+  | { action: "decline-images" }
   /** Rebuild one screen that failed. Finished screens stay as they are. */
   | { action: "retry"; screenId: string }
 

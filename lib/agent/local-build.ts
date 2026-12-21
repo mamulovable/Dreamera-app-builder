@@ -2,7 +2,8 @@ import { eq } from "drizzle-orm"
 
 import { db, projects } from "@/db"
 import { runBuildStep } from "@/lib/agent/builder"
-import { BuildLostError, claimBuildStep, failBuild, finishBuild } from "@/lib/agent/builds"
+import { BuildLostError, claimBuildStep, failBuild, finishBuild, pauseBuildForImageApproval } from "@/lib/agent/builds"
+import { ImageApprovalNeeded } from "@/lib/imagekit"
 
 /**
  * Runs every build step in this process. Used in local development, where
@@ -24,7 +25,16 @@ async function runLocalBuild(buildId: string) {
         await failBuild(buildId, "Couldn't start the build. Please try again.")
         return
       }
-      const more = await runBuildStep(log, project)
+      let more: boolean
+      try {
+        more = await runBuildStep(log, project)
+      } catch (error) {
+        if (error instanceof ImageApprovalNeeded) {
+          await pauseBuildForImageApproval(build, log, error.made)
+          return
+        }
+        throw error
+      }
       await log.flush()
       if (!more) {
         await finishBuild(buildId, log)
