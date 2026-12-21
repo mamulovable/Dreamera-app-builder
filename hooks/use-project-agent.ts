@@ -301,7 +301,11 @@ export function useProjectAgent(
             }
           : request.action === "confirm"
             ? { id: `local-${Date.now()}`, role: "user" as const, content: "Looks good, build it!" }
-            : undefined
+            : request.action === "approve-images"
+              ? { id: `local-${Date.now()}`, role: "user" as const, content: "Yes, generate the extra images." }
+              : request.action === "decline-images"
+                ? { id: `local-${Date.now()}`, role: "user" as const, content: "Use placeholders for the extra images." }
+                : undefined
       dispatch({ type: "begin", optimistic })
 
       try {

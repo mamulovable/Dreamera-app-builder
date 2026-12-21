@@ -115,6 +115,8 @@ export const EDIT_CREDITS = 1
 /** One Plan or Build mode planner message (Chat mode is free). */
 export const PLAN_TURN_CREDITS = 1
 export const IMAGE_CREDITS = 1
+/** Images one app may generate during a build before it asks the person. */
+export const AUTO_IMAGE_LIMIT = 7
 export const SMALL_APP_CREDITS = 4 * SCREEN_CREDITS
 
 /** One text reply from a generated app. */

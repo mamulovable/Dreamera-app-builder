@@ -157,6 +157,12 @@ function getR2Bucket() {
   return bucket
 }
 
+/** Whether this generated picture is already saved in R2. */
+export async function generatedImageStored(key: string) {
+  assertGenerationEnabled()
+  return r2ObjectExists(key)
+}
+
 async function r2ObjectExists(key: string) {
   try {
     await getR2Client().send(new HeadObjectCommand({ Bucket: getR2Bucket(), Key: key }))

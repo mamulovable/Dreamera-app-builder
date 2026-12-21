@@ -15,7 +15,7 @@ import { settleBuildCredits } from "@/lib/billing/credits"
 import { isBackendLinked, setUpBackend } from "@/lib/cloudhike/backend"
 import { queueHtmlPages, runHtmlBuildStep } from "@/lib/agent/html-build"
 import { queueVitePages, runViteBuildStep } from "@/lib/agent/vite-build"
-import { fillGeneratedImages, hasGeneratedImages } from "@/lib/imagekit"
+import { fillGeneratedImages, hasGeneratedImages, ImageApprovalNeeded } from "@/lib/imagekit"
 import { isHtmlWebsite, isViteWebsite, type ProjectPlatform } from "@/lib/projects"
 
 const builderAgent = new Agent({
@@ -313,7 +313,7 @@ async function runBuildStepScoped(log: BuildLog, project: Project): Promise<bool
       })
       Object.assign(row, done)
     } catch (error) {
-      if (log.signal.aborted || error instanceof BuildLostError) throw error
+      if (log.signal.aborted || error instanceof BuildLostError || error instanceof ImageApprovalNeeded) throw error
       console.error(`Generating screen "${screen.name}" failed`, error)
       const [failed] = await db
         .update(screens)

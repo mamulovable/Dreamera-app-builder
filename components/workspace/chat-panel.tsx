@@ -107,6 +107,7 @@ export function ChatPanel({
   const [draft, setDraft] = React.useState("")
   const [files, setFiles] = React.useState<ChatPromptFile[]>([])
   const [isUploading, setIsUploading] = React.useState(false)
+  const [drafting, setDrafting] = React.useState(false)
   const [fileError, setFileError] = React.useState<string | null>(null)
   const [previewImage, setPreviewImage] = React.useState<{ fileName: string; url: string } | null>(null)
   const [isDragging, setIsDragging] = React.useState(false)
@@ -157,8 +158,10 @@ export function ChatPanel({
         setMode("build")
         void editor.sendMessage("Approved — please build the planned changes now.", undefined, "build")
       }
+  const imageApproval = agent.plan?.imageApproval ?? null
   const showBuild = screens.length > 0 && status === "building"
-  const inputLocked = busy || status === "building" || isUploading
+  const inputLocked = busy || status === "building" || isUploading || drafting || Boolean(imageApproval)
+  const referenceImage = files.find((item) => item.file.type.startsWith("image/")) ?? null
   const attachment = editor.attached ? editor.selection : null
   const attachmentLabel = attachment && (ELEMENT_LABELS[attachment.type] ?? attachment.type)
 
@@ -182,6 +185,8 @@ export function ChatPanel({
 
   function planState(message: ChatMessage): PlanCardState {
     if (message.id !== latestPlanId) return "superseded"
+    // A paused build stays on planning until the person answers the image question.
+    if (imageApproval) return "confirmed"
     if (status !== "planning" && status !== "failed") return "confirmed"
     return "pending"
   }
@@ -266,10 +271,34 @@ export function ChatPanel({
     if (e.dataTransfer.files) addFiles(e.dataTransfer.files)
   }
 
+  async function draftPromptFromImage() {
+    const image = files.find((item) => item.file.type.startsWith("image/"))
+    if (!image || drafting || inputLocked) return
+    setDrafting(true)
+    setFileError(null)
+    try {
+      const body = new FormData()
+      body.append("file", image.file)
+      const response = await fetch("/api/prompt-from-image", { method: "POST", body })
+      const data = (await response.json().catch(() => null)) as { prompt?: string; error?: string } | null
+      if (!response.ok || !data?.prompt) throw new Error(data?.error || "Couldn't draft a prompt from that image.")
+      setDraft(data.prompt.slice(0, MAX_PROMPT_LENGTH))
+    } catch (err) {
+      setFileError(err instanceof Error ? err.message : "Couldn't draft a prompt from that image.")
+    } finally {
+      setDrafting(false)
+    }
+  }
+
   async function handleSubmit(event?: React.FormEvent) {
     event?.preventDefault()
     const content = draft.trim()
     if ((!content && files.length === 0) || inputLocked) return
+    // A reference image with no prompt is drafted first, so the person can edit it before the agent builds.
+    if (!content && referenceImage) {
+      await draftPromptFromImage()
+      return
+    }
     following.current = true
     setFileError(null)
 
@@ -485,6 +514,44 @@ export function ChatPanel({
             </li>
           )}
 
+          {imageApproval && !busy && (
+            <li>
+              <div className="rounded-2xl border border-border/70 bg-card p-4">
+                <p className="text-sm font-medium">Generate more images?</p>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  This app already has {imageApproval.made} generated images. Each extra image costs 1 credit.
+                </p>
+                {!editor.readOnly && (
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <Button
+                      size="sm"
+                      className="rounded-full"
+                      disabled={busy}
+                      onClick={() => {
+                        following.current = true
+                        void send({ action: "approve-images" })
+                      }}
+                    >
+                      Generate more
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="rounded-full"
+                      disabled={busy}
+                      onClick={() => {
+                        following.current = true
+                        void send({ action: "decline-images" })
+                      }}
+                    >
+                      Use placeholders
+                    </Button>
+                  </div>
+                )}
+              </div>
+            </li>
+          )}
+
           {error && (
             <li role="alert" className="flex items-start gap-2.5 rounded-2xl border border-red-200 bg-red-50 px-3.5 py-3 text-sm text-red-800">
               <AlertCircleIcon className="mt-0.5 size-4 shrink-0" />
@@ -549,6 +616,21 @@ export function ChatPanel({
                     <XIcon className="size-3" />
                   </button>
                 </span>
+              </div>
+            )}
+            {referenceImage && !draft.trim() && (
+              <div className="mb-2 flex items-center justify-between gap-2 px-0.5">
+                <p className="text-xs text-muted-foreground">Draft a prompt from the image, then edit it before you send.</p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-7 shrink-0 rounded-full"
+                  disabled={inputLocked}
+                  onClick={() => void draftPromptFromImage()}
+                >
+                  {drafting ? "Drafting…" : "Draft prompt"}
+                </Button>
               </div>
             )}
             {files.length > 0 && (

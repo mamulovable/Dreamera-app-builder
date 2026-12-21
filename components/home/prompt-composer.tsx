@@ -136,7 +136,8 @@ export function PromptComposer() {
   const [isDragging, setIsDragging] = React.useState(false)
   const [previewFile, setPreviewFile] = React.useState<PromptFile | null>(null)
   const [submitStatus, setSubmitStatus] = React.useState<SubmitStatus>({ phase: "idle" })
-  const isSubmitting = submitStatus.phase !== "idle"
+  const [drafting, setDrafting] = React.useState(false)
+  const isSubmitting = submitStatus.phase !== "idle" || drafting
 
   const textareaRef = React.useRef<HTMLTextAreaElement>(null)
   const fileInputRef = React.useRef<HTMLInputElement>(null)
@@ -158,6 +159,8 @@ export function PromptComposer() {
   )
 
   const canSubmit = prompt.trim().length > 0 && !isSubmitting
+  const referenceImage = files.find((item) => item.file.type.startsWith("image/")) ?? null
+  const canDraft = Boolean(referenceImage) && !isSubmitting
 
   function addFiles(incoming: FileList | File[]) {
     const list = Array.from(incoming)
@@ -208,6 +211,42 @@ export function PromptComposer() {
 
   // Guards against a double submit before the status state has re-rendered.
   const submittingRef = React.useRef(false)
+
+  async function draftPromptFromImage() {
+    const image = filesRef.current.find((item) => item.file.type.startsWith("image/"))
+    if (!image || drafting || submittingRef.current) return
+    if (!user) {
+      openSignIn("sign-in", {
+        reason: "Sign in to draft a prompt from your image.",
+        onSuccess: draftPromptFromImage,
+      })
+      return
+    }
+
+    setDrafting(true)
+    setError(null)
+    try {
+      const body = new FormData()
+      body.append("file", image.file)
+      const response = await fetch("/api/prompt-from-image", { method: "POST", body })
+      const data = (await response.json().catch(() => null)) as { prompt?: string; error?: string } | null
+      if (response.status === 401) {
+        setDrafting(false)
+        openSignIn("sign-in", {
+          reason: "Your session has expired. Sign in again to draft a prompt from your image.",
+          onSuccess: draftPromptFromImage,
+        })
+        return
+      }
+      if (!response.ok || !data?.prompt) throw new Error(data?.error || "Couldn't draft a prompt from that image.")
+      setPrompt(data.prompt.slice(0, MAX_PROMPT_LENGTH))
+      textareaRef.current?.focus()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't draft a prompt from that image.")
+    } finally {
+      setDrafting(false)
+    }
+  }
 
   async function createApp() {
     const draft = draftRef.current
@@ -414,6 +453,25 @@ export function PromptComposer() {
               <div className="pointer-events-none absolute inset-1.5 z-10 flex flex-col items-center justify-center gap-2 rounded-[2rem] border-2 border-dashed border-brand/30 bg-brand/5 text-brand-dark">
                 <UploadCloudIcon className="size-7" />
                 <p className="text-sm font-medium">Drop files to attach</p>
+              </div>
+            )}
+
+            {referenceImage && (
+              <div className="flex items-center justify-between gap-2 px-2 pt-2">
+                <p className="text-xs text-muted-foreground">
+                  {prompt.trim() ? "Draft a new prompt from the image, then edit it before you send." : "No prompt yet. Draft one from the image, then edit it before you build."}
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-8 shrink-0 rounded-full"
+                  disabled={!canDraft}
+                  onClick={() => void draftPromptFromImage()}
+                >
+                  {drafting ? <Spinner className="size-3.5" /> : <ImageIcon className="size-3.5" />}
+                  {drafting ? "Drafting…" : "Draft prompt"}
+                </Button>
               </div>
             )}
 

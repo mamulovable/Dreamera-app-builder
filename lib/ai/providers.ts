@@ -257,7 +257,7 @@ function imageMediaType(type: string) {
 }
 
 /** Groq vision. The picture is a base64 data URL, which is how Groq accepts a local image. */
-export async function analyzeImage(file: Blob, question: string) {
+export async function analyzeImage(file: Blob, question: string, options?: { maxTokens?: number }) {
   if (!groqKey()) throw new AiProviderError("Photo AI isn't available right now.", 503)
   const mediaType = imageMediaType(file.type)
   if (!mediaType) throw new AiProviderError("Use a JPEG, PNG, WebP, or GIF photo.", 400)
@@ -267,7 +267,7 @@ export async function analyzeImage(file: Blob, question: string) {
   return postJson({
     model,
     temperature: 0.6,
-    max_completion_tokens: 1024,
+    max_completion_tokens: options?.maxTokens ?? 1024,
     reasoning_effort: "none",
     reasoning_format: "hidden",
     messages: [

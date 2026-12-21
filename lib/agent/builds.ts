@@ -1,10 +1,13 @@
 import { randomUUID } from "node:crypto"
 import { and, asc, eq, gt, sql, type SQL } from "drizzle-orm"
 
-import { buildEvents, builds, db, projects, screens, type Project } from "@/db"
+import { buildEvents, builds, db, messages, projects, screens, type Project } from "@/db"
 import { toProjectScreen, type AgentEvent, type AppPlan } from "@/lib/agent-protocol"
 import { prepareScreens, runBuildStep } from "@/lib/agent/builder"
+import { mergePlan } from "@/lib/agent/changes"
 import { refundCharge, settleBuildCredits, type BuildCharge } from "@/lib/billing/credits"
+import { ImageApprovalNeeded } from "@/lib/imagekit"
+import { AUTO_IMAGE_LIMIT, IMAGE_CREDITS } from "@/lib/plans"
 import { isStaticWebsite } from "@/lib/projects"
 import { getJobRun, jobCallbackBase, jobsEndpointUp, startJobRun } from "@/lib/jobs"
 
@@ -270,6 +273,12 @@ export async function executeBuildStep(
     else await finishBuild(build.id, log)
     stepFailures.delete(attemptKey)
   } catch (error) {
+    if (error instanceof ImageApprovalNeeded) {
+      await pauseBuildForImageApproval(build, log, error.made).catch((pauseError) => {
+        console.error(`Pausing build ${build.id} for image approval failed`, pauseError)
+      })
+      return
+    }
     if (log.signal.aborted || error instanceof BuildLostError) return
     console.error(`Build ${build.id} step ${step} failed`, error)
     const attempt = (stepFailures.get(attemptKey) ?? 0) + 1
@@ -308,6 +317,42 @@ export async function queueNextStep(buildId: string, step: number, origin?: stri
     .update(builds)
     .set({ jobId, step: next })
     .where(and(eq(builds.id, buildId), eq(builds.step, step)))
+}
+
+/**
+ * Stops a build so the person can approve more generated images. The unfinished
+ * screen stays queued, and the pictures already saved are reused when the build continues.
+ */
+export async function pauseBuildForImageApproval(
+  build: { id: string; projectId: string },
+  log: BuildLog,
+  made: number
+) {
+  const waiting = await db
+    .update(screens)
+    .set({ status: "pending" })
+    .where(and(eq(screens.projectId, build.projectId), eq(screens.status, "generating")))
+    .returning()
+  const plan = await mergePlan(build.projectId, { imageApproval: { made } })
+  await db.update(projects).set({ status: "planning" }).where(eq(projects.id, build.projectId))
+  const settled = await settleBuildCredits(build.id).catch((error) => {
+    console.error(`Settling build ${build.id} failed`, error)
+    return null
+  })
+
+  for (const row of waiting) log.emit({ type: "screen", screen: toProjectScreen(row) })
+  log.emit({ type: "plan", plan })
+  log.emit({ type: "status", label: null })
+  log.emit({ type: "project-status", status: "planning" })
+  if (settled) log.emit({ type: "credits", used: settled.used, reserved: settled.reserved, refunded: settled.refunded })
+
+  const content = `I've made ${made || AUTO_IMAGE_LIMIT} images for this app. Each extra image costs ${IMAGE_CREDITS} credit${IMAGE_CREDITS === 1 ? "" : "s"}. Approve them and I'll keep building, or I'll use placeholders for the rest.`
+  const [message] = await db
+    .insert(messages)
+    .values({ projectId: build.projectId, role: "assistant", content })
+    .returning({ id: messages.id, role: messages.role, content: messages.content, plan: messages.plan })
+  log.emit({ type: "message", message })
+  await finishBuild(build.id, log)
 }
 
 /** Ends the stream of a build whose work is complete. */

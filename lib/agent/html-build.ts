@@ -5,7 +5,7 @@ import { htmlPagePath, toProjectScreen, type AgentEvent, type AppPlan } from "@/
 import { mergePlan } from "@/lib/agent/changes"
 import { cssProblems, generateHtmlPage, generateSiteCss, generateSiteJs, htmlPageProblems, jsProblems } from "@/lib/agent/html-site"
 import { settleBuildCredits } from "@/lib/billing/credits"
-import { fillGeneratedImages, hasGeneratedImages } from "@/lib/imagekit"
+import { fillGeneratedImages, hasGeneratedImages, ImageApprovalNeeded } from "@/lib/imagekit"
 
 /** The slice of a build log this step needs. Kept narrow so the build runner and this file don't import each other. */
 export type HtmlBuildLog = {
@@ -130,7 +130,7 @@ async function writePage(log: HtmlBuildLog, project: Project, plan: AppPlan, row
     })
     Object.assign(row, done)
   } catch (error) {
-    if (log.signal.aborted || (error instanceof Error && error.message === "Another execution took over this build.")) throw error
+    if (log.signal.aborted || error instanceof ImageApprovalNeeded || (error instanceof Error && error.message === "Another execution took over this build.")) throw error
     console.error(`Generating page "${screen.name}" failed`, error)
     const [failed] = await db.update(screens).set({ status: "failed" }).where(eq(screens.id, row.id)).returning()
     Object.assign(row, failed)
