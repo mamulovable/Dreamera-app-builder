@@ -169,7 +169,6 @@ export function ChatPanel({
   const showBuild = screens.length > 0 && status === "building"
   const inputLocked = busy || status === "building" || isUploading || drafting || Boolean(imageApproval)
   const referenceImage = files.find((item) => isPromptImage(item.file)) ?? null
-  const autoDraftedId = React.useRef<string | null>(null)
   const draftingRef = React.useRef(false)
   const draftRef = React.useRef(draft)
   draftRef.current = draft
@@ -288,15 +287,18 @@ export function ChatPanel({
     setDrafting(true)
     setFileError(null)
     try {
+      const typed = draftRef.current.trim()
       const body = new FormData()
       body.append("file", image.file)
+      body.append("projectId", projectId)
+      if (typed) body.append("prompt", typed)
       const response = await fetch("/api/prompt-from-image", { method: "POST", body })
       const data = (await response.json().catch(() => null)) as { prompt?: string; error?: string; code?: string } | null
       if (!response.ok || !data?.prompt) {
         if (isUpgradeReason(data?.code)) openUpgrade(data.code)
         throw new Error(data?.error || "Couldn't draft a prompt from that image.")
       }
-      if (!draftRef.current.trim()) setDraft(data.prompt.slice(0, MAX_PROMPT_LENGTH))
+      if (draftRef.current.trim() === typed) setDraft(data.prompt.slice(0, MAX_PROMPT_LENGTH))
       void refreshAccount()
     } catch (err) {
       setFileError(err instanceof Error ? err.message : "Couldn't draft a prompt from that image.")
@@ -307,23 +309,10 @@ export function ChatPanel({
     }
   }
 
-  React.useEffect(() => {
-    if (!referenceImage || draft.trim() || drafting || busy || status === "building" || isUploading || autoDraftedId.current === referenceImage.id) return
-    autoDraftedId.current = referenceImage.id
-    void draftPromptFromImage()
-    // Draft as soon as a reference image is attached and the box is empty.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [referenceImage, draft, drafting, busy, status, isUploading])
-
   async function handleSubmit(event?: React.FormEvent) {
     event?.preventDefault()
     const content = draft.trim()
     if ((!content && files.length === 0) || inputLocked) return
-    // A reference image with no prompt is drafted first, so the person can edit it before the agent builds.
-    if (!content && referenceImage) {
-      await draftPromptFromImage()
-      return
-    }
     following.current = true
     setFileError(null)
 
@@ -643,9 +632,9 @@ export function ChatPanel({
                 </span>
               </div>
             )}
-            {referenceImage && !draft.trim() && (
+            {referenceImage && (
               <div className="mb-2 flex items-center justify-between gap-2 px-0.5">
-                <p className="text-xs text-muted-foreground">{drafting ? "Drafting a prompt from your image…" : `Draft a prompt from the image for ${IMAGE_CREDITS} credit, then edit it before you send.`}</p>
+                <p className="text-xs text-muted-foreground">{drafting ? "Drafting a follow-up from your image…" : `Draft a follow-up for this app from the image for ${IMAGE_CREDITS} credit, then edit it before you send.`}</p>
                 <Button
                   type="button"
                   variant="outline"
@@ -724,7 +713,7 @@ export function ChatPanel({
               disabled={status === "building"}
               placeholder={
                 drafting
-                  ? "Drafting a prompt from your image…"
+                  ? "Drafting a follow-up from your image…"
                   : status === "building"
                   ? htmlSite
                     ? "Building your pages…"
