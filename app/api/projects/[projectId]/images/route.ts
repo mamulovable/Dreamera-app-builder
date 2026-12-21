@@ -4,6 +4,7 @@ import { and, eq } from "drizzle-orm"
 import { db, projects } from "@/db"
 import { PlanLimitError, planLimitResponse, refundCredits, spendCredits } from "@/lib/billing/credits"
 import { IMAGE_CREDITS } from "@/lib/plans"
+import { ImageGenerationError } from "@/lib/ai-image"
 import { ImageKitError, UPLOADABLE_IMAGE_TYPES, generateImage, transformImage, uploadImage } from "@/lib/imagekit"
 import { getCurrentUser } from "@/lib/session"
 
@@ -12,7 +13,7 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 const MAX_PROMPT_LENGTH = 500
 
-// The AI can take up to a minute and a half, and then the result is saved.
+// Generation, upload, and a prompt edit can each take up to a minute, and then the result is saved.
 export const maxDuration = 120
 
 function error(message: string, status: number) {
@@ -63,7 +64,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
     }
   } catch (cause) {
     if (cause instanceof PlanLimitError) return planLimitResponse(cause)
-    if (cause instanceof ImageKitError) return error(cause.message, cause.status)
+    if (cause instanceof ImageKitError || cause instanceof ImageGenerationError) return error(cause.message, cause.status)
     console.error("An image request failed", cause)
     return error("Couldn't finish this image. Please try again.", 502)
   }

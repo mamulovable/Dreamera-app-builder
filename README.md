@@ -11,7 +11,7 @@
 - **Inline editing.** Click any element to change it, and see the result instantly with no reload.
 - **Instant themes.** Every app comes with 5 themes, and switching rebuilds nothing.
 - **Reusable components.** Screens share a component library, so one change updates the whole app.
-- **AI images.** Generate and transform images with ImageKit.
+- **AI images.** Generate images with Cloudflare Workers AI, store them in R2, and deliver them through ImageKit.
 - **Real backend.** Connect CloudHike to give an app its own database, sign-in, and storage.
 - **Test on a phone.** Scan a QR code to run the app in Expo Go, with live updates.
 - **Own your code.** Download a complete Expo project as a ZIP, or push it to GitHub.
@@ -48,7 +48,7 @@ Six specialized agents share the work. Generated code runs in a sandboxed frame,
 | Database | PostgreSQL, Drizzle ORM |
 | Auth, storage, and jobs | CloudHike |
 | Generated apps | Expo, React Native, `react-native-web` for the preview, Expo Snack for phones |
-| Images | ImageKit |
+| Images | Cloudflare Workers AI, Cloudflare R2, ImageKit |
 | Publishing | Expo Application Services (EAS) |
 | Payments | Bachs Checkout |
 
@@ -97,7 +97,8 @@ Open [http://localhost:3000](http://localhost:3000).
 | `CLOUDHIKE_CLIENT_ID`, `CLOUDHIKE_CLIENT_SECRET` | Connect Backend for generated apps |
 | `CLOUDHIKE_ENCRYPTION_KEY` | Encrypts stored tokens. Needed for Connect Backend, Push to GitHub, and Publish |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | Push to GitHub |
-| `IMAGEKIT_ENABLED`, `IMAGEKIT_PRIVATE_KEY`, `IMAGEKIT_URL_ENDPOINT` | AI images. Without them, apps use placeholder images |
+| `IMAGEKIT_ENABLED`, `IMAGEKIT_URL_ENDPOINT`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME` | AI image generation. Without them, apps use placeholder images |
+| `IMAGEKIT_PRIVATE_KEY` | Upload a replacement image, and apply a prompt edit to an existing image |
 | `BACHS_API_KEY`, `BACHS_WEBHOOK_SECRET`, `BACHS_PRO_PRODUCT_ID` | Pro, paid through Bachs Checkout |
 | `GOOGLE_AI_API_KEY` | Gemini on Google AI. Required when Gemini is the primary or the fallback |
 | `OPENROUTER_API_KEY` | OpenRouter. Required when OpenRouter is the primary or the fallback |

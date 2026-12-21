@@ -4,9 +4,10 @@ import { vitePageComponentName, vitePagePath, type AppPlan, type PlannedScreen }
 import { noteBuilderCall } from "@/lib/agent/call-scope"
 import { BUILDER_MODEL, configureAgents } from "@/lib/agent/config"
 import { visibleCode } from "@/lib/agent/validate-screen"
-import { generatedImageUrlStart, isImageKitEnabled } from "@/lib/imagekit"
+import { generatedImageUrlStart } from "@/lib/imagekit"
+import { isImageGenerationEnabled } from "@/lib/ai-image"
 
-const IMAGE_RULE = isImageKitEnabled()
+const IMAGE_RULE = isImageGenerationEnabled()
   ? `Default photographs use <img> with src of the form "${generatedImageUrlStart()}<what the picture shows>/<short-file-name>.jpg". Encode spaces as %20. No commas, slashes, colons, or quotes in the description. Exception: when the person uploaded a photo or pasted an https image URL, put that exact URL in src. Home may use up to 6 generated photos; other pages up to 3.`
   : `Photographs use <img src="https://picsum.photos/seed/<word>/1200/800" alt="...">, or the person's exact https URL when they supplied one. Home may use up to 6; other pages up to 3.`
 

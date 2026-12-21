@@ -1,24 +1,35 @@
-// Server-only client for ImageKit, which stores the images people put in their apps
-// and runs the AI that makes and changes them. Never import this from client components.
+// Server-only client for ImageKit. Uploads and prompt edits still go through ImageKit.
+// New pictures are drawn by Cloudflare Workers AI, stored in R2, and delivered by ImageKit.
+// Never import this from client components.
 //
-// A generated image is shown from ImageKit's own generation url, which has its prompt in
-// the path (https://imagekit.io/docs/ai-transformations#generate-image-via-text-prompt). A
-// phone can't show ImageKit's "still preparing" page, so that url only goes in an app's
-// code once the image is ready. A transformed image is saved as a file of its own.
+// The agent writes a marker url with the prompt in the path. The build replaces that marker
+// with the ImageKit url of the saved R2 object before the code is kept. A transformed image
+// is saved as a file of its own.
 
 import { createHash, randomUUID } from "node:crypto"
 
 import ImageKit, { toFile } from "@imagekit/nodejs"
 
+import {
+  ImageGenerationError,
+  cleanImagePrompt,
+  imageSlug,
+  isImageGenerationEnabled,
+  placeholderImageUrl,
+  storeGeneratedImage,
+  storeGeneratedImageOrPlaceholder,
+} from "@/lib/ai-image"
+
 /** Can take up to a minute, according to ImageKit. */
 const AI_TIMEOUT_MS = 90_000
 const POLL_INTERVAL_MS = 3_000
-/** A build step has a time limit of its own, so a slow image gives way to a placeholder. */
-const BUILD_AI_TIMEOUT_MS = 60_000
-/** The most images one build step generates, since each one costs ImageKit units. */
+/** The most images one build step generates. */
 const MAX_IMAGES_PER_STEP = 8
 
-const GENERATED_IMAGE_PATH = "ik-genimg-prompt-"
+/** Marker the agent writes. The build replaces it with a real ImageKit URL. */
+const GENERATED_IMAGE_PATH = "generated-prompt-"
+/** Older builds wrote ImageKit's own generation path. Still recognized so those urls get replaced. */
+const LEGACY_GENERATED_IMAGE_PATH = "ik-genimg-prompt-"
 
 const EXTENSIONS: Record<string, string> = {
   "image/jpeg": "jpg",
@@ -39,7 +50,7 @@ export class ImageKitError extends Error {
   }
 }
 
-/** ImageKit is only used when it's switched on and has its keys. Otherwise apps get placeholder images. */
+/** ImageKit uploads and prompt edits run only when ImageKit is switched on and has its keys. */
 export function isImageKitEnabled() {
   const { IMAGEKIT_ENABLED, IMAGEKIT_PRIVATE_KEY, IMAGEKIT_URL_ENDPOINT } = process.env
   return IMAGEKIT_ENABLED === "true" && Boolean(IMAGEKIT_PRIVATE_KEY && IMAGEKIT_URL_ENDPOINT)
@@ -58,8 +69,19 @@ function getClient() {
 }
 
 function getEndpoint() {
-  assertEnabled()
-  return process.env.IMAGEKIT_URL_ENDPOINT!.replace(/\/+$/, "")
+  const endpoint = process.env.IMAGEKIT_URL_ENDPOINT?.replace(/\/+$/, "")
+  if (!endpoint) throw new ImageKitError("Image tools aren't turned on for this app.", 503)
+  return endpoint
+}
+
+/** Edit-mode tools are on when pictures can be generated, or when ImageKit can store and edit them. */
+export function imageToolsEnabled() {
+  return isImageGenerationEnabled() || isImageKitEnabled()
+}
+
+function imageKitFailure(cause: unknown): never {
+  if (cause instanceof ImageGenerationError) throw new ImageKitError(cause.message, cause.status)
+  throw cause
 }
 
 const projectFolder = (projectId: string) => `/appforge/${projectId}`
@@ -112,30 +134,20 @@ export async function uploadImage(projectId: string, bytes: Uint8Array, contentT
   return saveBytes(projectId, bytes, contentType, "upload")
 }
 
-/** The start of a generation url, for telling the agent how to write one. */
+/** The start of a generation marker url, for telling the agent how to write one. */
 export function generatedImageUrlStart() {
+  if (!isImageGenerationEnabled()) throw new ImageKitError("Image tools aren't turned on for this app.", 503)
   return `${getEndpoint()}/${GENERATED_IMAGE_PATH}`
 }
 
-/** The prompt has no encoded form in a generation url, so anything that would split the path or its string goes. */
-function cleanPrompt(prompt: string) {
-  return prompt.replace(/['"`]/g, "").replace(/[/\\,:?#%]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 500)
-}
-
-/** The generation url for an image in the project's folder, once ImageKit has finished it. */
-async function prepareGeneratedImage(projectId: string, prompt: string, name: string, timeoutMs?: number) {
-  const text = cleanPrompt(prompt)
-  if (!text) throw new ImageKitError("Describe the image in words.", 400)
-  const src = `/${GENERATED_IMAGE_PATH}${encodeURIComponent(text)}${projectFolder(projectId)}/${name}.jpg`
-  // Signed, so these keep working if unsigned AI urls are restricted on the ImageKit account.
-  const url = getClient().helper.buildSrc({ urlEndpoint: getEndpoint(), src, signed: true })
-  await waitForImage(url, timeoutMs)
-  return url
-}
-
-/** A new image each time, since the same path would give back the same image, whatever the prompt. */
+/** A new image each time, stored in R2 and delivered by ImageKit. */
 export async function generateImage(projectId: string, prompt: string) {
-  return prepareGeneratedImage(projectId, prompt, `generated-${randomUUID()}`)
+  void projectId
+  try {
+    return await storeGeneratedImage(prompt, { key: `generated/${Date.now()}-${imageSlug(prompt)}-${randomUUID().slice(0, 8)}.jpg` })
+  } catch (cause) {
+    imageKitFailure(cause)
+  }
 }
 
 /** Where `url` is in this project's folder, or null if ImageKit has to fetch a copy first. */
@@ -185,17 +197,13 @@ function mapStrings<T>(value: T, change: (text: string) => string): T {
   return value
 }
 
-/** The generation urls in `text` that the agent wrote, which aren't in a project's folder and ready yet. */
+/** The generation marker urls in `text` that the agent wrote, which aren't ready to show yet. */
 function replaceWrittenUrls(text: string, change: (written: { url: string; prompt: string; name: string }) => string) {
-  if (!text.includes(GENERATED_IMAGE_PATH)) return text
-  const start = `${getEndpoint()}/${GENERATED_IMAGE_PATH}`.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")
-  const written = new RegExp(`${start}([^/"\`\\n]+)/([^"'\`\\s?]+)(?:\\?[^"'\`\\s]*)?`, "g")
+  if (!text.includes(GENERATED_IMAGE_PATH) && !text.includes(LEGACY_GENERATED_IMAGE_PATH)) return text
+  const endpoint = getEndpoint().replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")
+  const paths = `${GENERATED_IMAGE_PATH}|${LEGACY_GENERATED_IMAGE_PATH}`
+  const written = new RegExp(`${endpoint}/(?:${paths})([^/"\`\\n]+)/([^"'\`\\s?]+)(?:\\?[^"'\`\\s]*)?`, "g")
   return text.replace(written, (url, prompt: string, name: string) => (name.startsWith("appforge/") ? url : change({ url, prompt, name })))
-}
-
-function placeholderImage(prompt: string) {
-  const seed = cleanPrompt(prompt).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "image"
-  return `https://picsum.photos/seed/${seed}/800/600`
 }
 
 function decodedPrompt(prompt: string) {
@@ -207,7 +215,7 @@ function decodedPrompt(prompt: string) {
 }
 
 export function hasGeneratedImages(value: unknown) {
-  if (!isImageKitEnabled()) return false
+  if (!isImageGenerationEnabled()) return false
   let found = false
   mapStrings(value, (text) =>
     replaceWrittenUrls(text, ({ url }) => {
@@ -238,13 +246,20 @@ export async function fillGeneratedImages<T>(projectId: string, value: T): Promi
   await Promise.all(
     [...written].slice(0, MAX_IMAGES_PER_STEP).map(async ([url, { prompt, name }]) => {
       try {
-        const hash = createHash("sha1").update(cleanPrompt(prompt)).digest("hex").slice(0, 8)
-        const slug = name.split("/").pop()!.replace(/\.\w+$/, "").toLowerCase().replace(/[^a-z0-9-]+/g, "-").slice(0, 40)
-        finished.set(url, await prepareGeneratedImage(projectId, prompt, `${slug}-${hash}`, BUILD_AI_TIMEOUT_MS))
+        const hash = createHash("sha1").update(cleanImagePrompt(prompt)).digest("hex").slice(0, 8)
+        const slug = name.split("/").pop()!.replace(/\.\w+$/, "").toLowerCase().replace(/[^a-z0-9-]+/g, "-").slice(0, 40) || imageSlug(prompt)
+        finished.set(
+          url,
+          await storeGeneratedImageOrPlaceholder(prompt, {
+            key: `generated/${projectId}/${slug}-${hash}.jpg`,
+            reuseExisting: true,
+          })
+        )
       } catch (cause) {
         console.error(`Generating an image for a build failed: "${prompt}"`, cause)
+        finished.set(url, placeholderImageUrl(prompt))
       }
     })
   )
-  return mapStrings(value, (text) => replaceWrittenUrls(text, ({ url, prompt }) => finished.get(url) ?? placeholderImage(decodedPrompt(prompt))))
+  return mapStrings(value, (text) => replaceWrittenUrls(text, ({ url, prompt }) => finished.get(url) ?? placeholderImageUrl(decodedPrompt(prompt))))
 }
