@@ -17,7 +17,6 @@ import {
   isImageGenerationEnabled,
   placeholderImageUrl,
   storeGeneratedImage,
-  storeGeneratedImageOrPlaceholder,
 } from "@/lib/ai-image"
 
 /** Can take up to a minute, according to ImageKit. */
@@ -140,11 +139,50 @@ export function generatedImageUrlStart() {
   return `${getEndpoint()}/${GENERATED_IMAGE_PATH}`
 }
 
+/** Signs the ImageKit URL when a private key is set, so accounts that restrict unsigned URLs can still show it. */
+function deliveryUrl(storedUrl: string) {
+  const privateKey = process.env.IMAGEKIT_PRIVATE_KEY
+  if (!privateKey || !storedUrl.startsWith(`${getEndpoint()}/`)) return storedUrl
+  const src = storedUrl.slice(getEndpoint().length)
+  return new ImageKit({ privateKey }).helper.buildSrc({ urlEndpoint: getEndpoint(), src, signed: true })
+}
+
+/** ImageKit has to fetch the R2 object before the app can show it. A missing origin or a bad key comes back as a 404. */
+async function assertDeliveredImage(url: string) {
+  const deadline = Date.now() + 20_000
+  while (true) {
+    const response = await fetch(url, {
+      headers: { Accept: "image/jpeg,image/png,image/*" },
+      cache: "no-store",
+      signal: AbortSignal.timeout(15_000),
+    })
+    const contentType = response.headers.get("content-type")?.split(";")[0].trim() ?? ""
+    if (response.ok && contentType.startsWith("image/")) {
+      await response.body?.cancel()
+      return
+    }
+    const details = response.headers.get("ik-error") || contentType || "no details"
+    await response.body?.cancel()
+    if (Date.now() + 1_500 > deadline) {
+      console.error(`ImageKit couldn't deliver a generated image (${response.status}): ${details}`)
+      throw new ImageGenerationError("The AI couldn't make this image. Try describing it differently, or try again in a few minutes.")
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1_500))
+  }
+}
+
+async function readyDeliveryUrl(storedUrl: string) {
+  const url = deliveryUrl(storedUrl)
+  await assertDeliveredImage(url)
+  return url
+}
+
 /** A new image each time, stored in R2 and delivered by ImageKit. */
 export async function generateImage(projectId: string, prompt: string) {
   void projectId
   try {
-    return await storeGeneratedImage(prompt, { key: `generated/${Date.now()}-${imageSlug(prompt)}-${randomUUID().slice(0, 8)}.jpg` })
+    const stored = await storeGeneratedImage(prompt, { key: `generated/${Date.now()}-${imageSlug(prompt)}-${randomUUID().slice(0, 8)}.jpg` })
+    return await readyDeliveryUrl(stored)
   } catch (cause) {
     imageKitFailure(cause)
   }
@@ -248,13 +286,11 @@ export async function fillGeneratedImages<T>(projectId: string, value: T): Promi
       try {
         const hash = createHash("sha1").update(cleanImagePrompt(prompt)).digest("hex").slice(0, 8)
         const slug = name.split("/").pop()!.replace(/\.\w+$/, "").toLowerCase().replace(/[^a-z0-9-]+/g, "-").slice(0, 40) || imageSlug(prompt)
-        finished.set(
-          url,
-          await storeGeneratedImageOrPlaceholder(prompt, {
-            key: `generated/${projectId}/${slug}-${hash}.jpg`,
-            reuseExisting: true,
-          })
-        )
+        const stored = await storeGeneratedImage(prompt, {
+          key: `generated/${projectId}/${slug}-${hash}.jpg`,
+          reuseExisting: true,
+        })
+        finished.set(url, await readyDeliveryUrl(stored))
       } catch (cause) {
         console.error(`Generating an image for a build failed: "${prompt}"`, cause)
         finished.set(url, placeholderImageUrl(prompt))
