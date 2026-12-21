@@ -31,7 +31,9 @@ import {
   type ChatMessage,
   type MessageAsset,
 } from "@/lib/agent-protocol"
+import { useUpgradeDialog } from "@/components/billing/upgrade-dialog"
 import { useAuth } from "@/lib/auth-client"
+import { IMAGE_CREDITS, isUpgradeReason } from "@/lib/plans"
 import { ELEMENT_LABELS } from "@/lib/preview-protocol"
 import {
   ACCEPTED_ASSET_TYPES,
@@ -89,6 +91,11 @@ export type ChatPromptFile = {
   id: string
   file: File
   previewUrl?: string
+}
+
+function isPromptImage(file: File) {
+  if (file.type.startsWith("image/")) return true
+  return /\.(jpe?g|png|webp|gif)$/i.test(file.name)
 }
 
 export function ChatPanel({
@@ -161,15 +168,18 @@ export function ChatPanel({
   const imageApproval = agent.plan?.imageApproval ?? null
   const showBuild = screens.length > 0 && status === "building"
   const inputLocked = busy || status === "building" || isUploading || drafting || Boolean(imageApproval)
-  const referenceImage = files.find((item) => item.file.type.startsWith("image/")) ?? null
+  const referenceImage = files.find((item) => isPromptImage(item.file)) ?? null
+  const autoDraftedId = React.useRef<string | null>(null)
+  const draftingRef = React.useRef(false)
+  const draftRef = React.useRef(draft)
+  draftRef.current = draft
+  const openUpgrade = useUpgradeDialog()
   const attachment = editor.attached ? editor.selection : null
   const attachmentLabel = attachment && (ELEMENT_LABELS[attachment.type] ?? attachment.type)
 
   // Revoke object URLs on unmount.
   const filesRef = React.useRef(files)
-  React.useEffect(() => {
-    filesRef.current = files
-  }, [files])
+  filesRef.current = files
   React.useEffect(
     () => () => {
       filesRef.current.forEach((f) => f.previewUrl && URL.revokeObjectURL(f.previewUrl))
@@ -221,7 +231,7 @@ export function ChatPanel({
       ...accepted.map((file) => ({
         id: crypto.randomUUID(),
         file,
-        previewUrl: file.type.startsWith("image/") ? URL.createObjectURL(file) : undefined,
+        previewUrl: isPromptImage(file) ? URL.createObjectURL(file) : undefined,
       })),
     ])
   }
@@ -272,23 +282,38 @@ export function ChatPanel({
   }
 
   async function draftPromptFromImage() {
-    const image = files.find((item) => item.file.type.startsWith("image/"))
-    if (!image || drafting || inputLocked) return
+    const image = filesRef.current.find((item) => isPromptImage(item.file))
+    if (!image || draftingRef.current || busy || status === "building" || isUploading) return
+    draftingRef.current = true
     setDrafting(true)
     setFileError(null)
     try {
       const body = new FormData()
       body.append("file", image.file)
       const response = await fetch("/api/prompt-from-image", { method: "POST", body })
-      const data = (await response.json().catch(() => null)) as { prompt?: string; error?: string } | null
-      if (!response.ok || !data?.prompt) throw new Error(data?.error || "Couldn't draft a prompt from that image.")
-      setDraft(data.prompt.slice(0, MAX_PROMPT_LENGTH))
+      const data = (await response.json().catch(() => null)) as { prompt?: string; error?: string; code?: string } | null
+      if (!response.ok || !data?.prompt) {
+        if (isUpgradeReason(data?.code)) openUpgrade(data.code)
+        throw new Error(data?.error || "Couldn't draft a prompt from that image.")
+      }
+      if (!draftRef.current.trim()) setDraft(data.prompt.slice(0, MAX_PROMPT_LENGTH))
+      void refreshAccount()
     } catch (err) {
       setFileError(err instanceof Error ? err.message : "Couldn't draft a prompt from that image.")
+      void refreshAccount()
     } finally {
+      draftingRef.current = false
       setDrafting(false)
     }
   }
+
+  React.useEffect(() => {
+    if (!referenceImage || draft.trim() || drafting || busy || status === "building" || isUploading || autoDraftedId.current === referenceImage.id) return
+    autoDraftedId.current = referenceImage.id
+    void draftPromptFromImage()
+    // Draft as soon as a reference image is attached and the box is empty.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [referenceImage, draft, drafting, busy, status, isUploading])
 
   async function handleSubmit(event?: React.FormEvent) {
     event?.preventDefault()
@@ -620,7 +645,7 @@ export function ChatPanel({
             )}
             {referenceImage && !draft.trim() && (
               <div className="mb-2 flex items-center justify-between gap-2 px-0.5">
-                <p className="text-xs text-muted-foreground">Draft a prompt from the image, then edit it before you send.</p>
+                <p className="text-xs text-muted-foreground">{drafting ? "Drafting a prompt from your image…" : `Draft a prompt from the image for ${IMAGE_CREDITS} credit, then edit it before you send.`}</p>
                 <Button
                   type="button"
                   variant="outline"
@@ -698,7 +723,9 @@ export function ChatPanel({
               rows={2}
               disabled={status === "building"}
               placeholder={
-                status === "building"
+                drafting
+                  ? "Drafting a prompt from your image…"
+                  : status === "building"
                   ? htmlSite
                     ? "Building your pages…"
                     : "Building your screens…"
