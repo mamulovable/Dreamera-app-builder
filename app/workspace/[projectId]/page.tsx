@@ -18,7 +18,7 @@ import { getCurrentUser } from "@/lib/session"
 import { getObjectUrl } from "@/lib/storage"
 import { Logo } from "@/components/home/logo"
 import { WorkspaceLayout } from "@/components/workspace/workspace-layout"
-import { isImageKitEnabled } from "@/lib/imagekit"
+import { imageToolsEnabled } from "@/lib/imagekit"
 
 export default async function WorkspacePage({
   params,
@@ -99,7 +99,7 @@ export default async function WorkspacePage({
           aiEnabled: project.aiEnabled,
         }}
         credits={user.credits}
-        imageTools={isImageKitEnabled()}
+        imageTools={imageToolsEnabled()}
         messages={thread}
         screens={screenRows.map(toProjectScreen)}
         backend={backend}
