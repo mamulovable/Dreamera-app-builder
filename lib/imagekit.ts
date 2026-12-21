@@ -307,9 +307,17 @@ export async function fillGeneratedImages<T>(projectId: string, value: T): Promi
   for (const [url, { prompt, name }] of [...written].slice(0, MAX_IMAGES_PER_STEP)) {
     const hash = createHash("sha1").update(cleanImagePrompt(prompt)).digest("hex").slice(0, 8)
     const slug = name.split("/").pop()!.replace(/\.\w+$/, "").toLowerCase().replace(/[^a-z0-9-]+/g, "-").slice(0, 40) || imageSlug(prompt)
-    const key = `generated/${projectId}/${slug}-${hash}.jpg`
+    // One picture per prompt, even when the agent writes it again under another file name.
+    const key = `generated/${projectId}/${hash}.jpg`
+    const legacyKey = `generated/${projectId}/${slug}-${hash}.jpg`
     try {
-      const reused = await generatedImageStored(key)
+      let storeKey = key
+      let reused = await generatedImageStored(key)
+      if (!reused && (await generatedImageStored(legacyKey))) {
+        reused = true
+        storeKey = legacyKey
+      }
+      const chargeKey = reused && storeKey === legacyKey ? legacyKey : hash
       if (!reused && declined && made >= AUTO_IMAGE_LIMIT) {
         finished.set(url, placeholderImageUrl(prompt))
         continue
@@ -317,18 +325,18 @@ export async function fillGeneratedImages<T>(projectId: string, value: T): Promi
       if (!reused && !approved && made >= AUTO_IMAGE_LIMIT) throw new ImageApprovalNeeded(made)
 
       // A saved picture was charged when it was first made. Charge again only when that charge was refunded.
-      if (!(await chargeForGeneratedImage(project.userId, projectId, key))) {
+      if (!(await chargeForGeneratedImage(project.userId, projectId, chargeKey))) {
         finished.set(url, placeholderImageUrl(prompt))
         continue
       }
 
       try {
-        const stored = await storeGeneratedImage(prompt, { key, reuseExisting: true })
+        const stored = await storeGeneratedImage(prompt, { key: storeKey, reuseExisting: true })
         finished.set(url, await readyDeliveryUrl(stored))
       } catch (cause) {
         if (!reused) {
-          await refundGeneratedImage(project.userId, projectId, key).catch((refundError) => {
-            console.error(`Refunding a failed build image failed: ${key}`, refundError)
+          await refundGeneratedImage(project.userId, projectId, chargeKey).catch((refundError) => {
+            console.error(`Refunding a failed build image failed: ${storeKey}`, refundError)
           })
         }
         throw cause

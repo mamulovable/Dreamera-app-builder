@@ -125,8 +125,8 @@ export const AI_TEXT_CREDITS = 1
 export const AI_VOICE_CREDITS = 1
 /** One spoken line from a generated app. A longer passage is several lines. */
 export const AI_SPEECH_CREDITS = 1
-/** One photo question from a generated app. */
-export const AI_VISION_CREDITS = 2
+/** One photo question from a generated app, and one prompt drafted from a reference image. */
+export const AI_VISION_CREDITS = 1
 /** How many AI credits one app can spend in a UTC day, so a published app can't empty the account. */
 export const AI_DAILY_CREDIT_CAP = 200
 

@@ -108,12 +108,13 @@ export const MAX_ASSET_SIZE = 10 * 1024 * 1024 // 10 MB
 export const ACCEPTED_ASSET_TYPES = "image/*,.pdf,.txt,.md,.json,.csv"
 
 const ACCEPTED_EXTENSIONS = ["pdf", "txt", "md", "json", "csv"]
+const IMAGE_EXTENSIONS = ["jpg", "jpeg", "png", "webp", "gif"]
 
-/** Browsers often leave `type` empty for .md and friends, so the extension counts too. */
+/** Browsers often leave `type` empty, so the extension counts too. */
 export function isAcceptedAsset(name: string, type: string) {
   if (type.startsWith("image/")) return true
   const extension = name.split(".").pop()?.toLowerCase() ?? ""
-  return ACCEPTED_EXTENSIONS.includes(extension)
+  return IMAGE_EXTENSIONS.includes(extension) || ACCEPTED_EXTENSIONS.includes(extension)
 }
 
 // Phrases people open a prompt with ("Build me an app…", "I want a…").

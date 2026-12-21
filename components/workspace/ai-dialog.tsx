@@ -12,7 +12,7 @@ const JOBS = [
   { key: "text" as const, icon: TypeIcon, label: "Text", detail: `${AI_TEXT_CREDITS} credit a reply` },
   { key: "speech" as const, icon: Volume2Icon, label: "Text to speech", detail: `${AI_SPEECH_CREDITS} credit a line` },
   { key: "voice" as const, icon: MicIcon, label: "Speech to text", detail: `${AI_VOICE_CREDITS} credit a note` },
-  { key: "vision" as const, icon: ImageIcon, label: "Photos", detail: `${AI_VISION_CREDITS} credits a photo` },
+  { key: "vision" as const, icon: ImageIcon, label: "Photos", detail: `${AI_VISION_CREDITS} ${AI_VISION_CREDITS === 1 ? "credit" : "credits"} a photo` },
 ]
 
 export function AiDialog({

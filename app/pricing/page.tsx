@@ -32,7 +32,7 @@ const CREDIT_COSTS = [
   { value: `${PLAN_TURN_CREDITS}`, label: "A Plan/Build message", detail: "Chat mode stays free" },
   { value: `${SMALL_APP_CREDITS}+`, label: "Small app (reserve)", detail: `4 screens × ${SCREEN_CREDITS}, then settles to work done` },
   { value: `${EDIT_CREDITS}+`, label: "An edit (reserve)", detail: "Settles up if the work is heavier" },
-  { value: `${IMAGE_CREDITS}`, label: "An AI image", detail: "Generated for a build, or made or changed in edit mode" },
+  { value: `${IMAGE_CREDITS}`, label: "An AI image", detail: "Generated for a build, drafted from a reference photo, or made in edit mode" },
 ]
 
 const QUESTIONS = [
