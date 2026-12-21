@@ -164,7 +164,6 @@ export function PromptComposer() {
   const canSubmit = prompt.trim().length > 0 && !isSubmitting
   const referenceImage = files.find((item) => isPromptImage(item.file)) ?? null
   const canDraft = Boolean(referenceImage) && !isSubmitting
-  const autoDraftedId = React.useRef<string | null>(null)
   const draftingRef = React.useRef(false)
   const promptRef = React.useRef(prompt)
   promptRef.current = prompt
@@ -217,15 +216,6 @@ export function PromptComposer() {
   // Guards against a double submit before the status state has re-rendered.
   const submittingRef = React.useRef(false)
 
-  // An uploaded reference with an empty prompt is drafted into the box for review.
-  React.useEffect(() => {
-    if (isSessionPending || !referenceImage || prompt.trim() || drafting || autoDraftedId.current === referenceImage.id) return
-    autoDraftedId.current = referenceImage.id
-    void draftPromptFromImage()
-    // draftPromptFromImage reads the latest files and session.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [referenceImage, prompt, drafting, isSessionPending, user])
-
   async function draftPromptFromImage() {
     const image = filesRef.current.find((item) => isPromptImage(item.file))
     if (!image || draftingRef.current || submittingRef.current) return
@@ -241,8 +231,10 @@ export function PromptComposer() {
     setDrafting(true)
     setError(null)
     try {
+      const typed = promptRef.current.trim()
       const body = new FormData()
       body.append("file", image.file)
+      if (typed) body.append("prompt", typed)
       const response = await fetch("/api/prompt-from-image", { method: "POST", body })
       const data = (await response.json().catch(() => null)) as { prompt?: string; error?: string; code?: string } | null
       if (response.status === 401) {
@@ -256,7 +248,7 @@ export function PromptComposer() {
         if (isUpgradeReason(data?.code)) openUpgrade(data.code)
         throw new Error(data?.error || "Couldn't draft a prompt from that image.")
       }
-      if (!promptRef.current.trim()) setPrompt(data.prompt.slice(0, MAX_PROMPT_LENGTH))
+      if (promptRef.current.trim() === typed) setPrompt(data.prompt.slice(0, MAX_PROMPT_LENGTH))
       void refreshAccount()
       textareaRef.current?.focus()
     } catch (err) {
