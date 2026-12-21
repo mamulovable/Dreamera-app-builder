@@ -57,7 +57,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
   if (!project) return error("Project not found.", 404)
 
   const body = (await request.json().catch(() => null)) as AgentRequest | null
-  if (!body || !["start", "message", "confirm", "retry"].includes(body.action)) return error("Invalid request.", 400)
+  if (!body || !["start", "message", "confirm", "retry", "approve-images", "decline-images"].includes(body.action)) {
+    return error("Invalid request.", 400)
+  }
   const origin = originFromRequest(request)
 
   const build = await activeBuild(project.id)
@@ -70,6 +72,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
   if (active) {
     if (body.action !== "start") return error("The agent is still working. Wait for it to finish first.", 409)
     return streamRun(active, request)
+  }
+
+  if (project.plan?.imageApproval && body.action === "message") {
+    return error("Choose whether to generate more images first.", 409)
   }
 
   if (body.action === "message") {
@@ -97,8 +103,59 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
     )
   }
 
+  if (body.action === "approve-images" || body.action === "decline-images") {
+    const plan = project.plan
+    if (!plan?.imageApproval || project.status !== "planning") {
+      return error("There's no image approval waiting.", 409)
+    }
+    const approve = body.action === "approve-images"
+    await ensureDailyCredits(user.id, user.plan).catch(() => 0)
+    let charge: BuildCharge
+    try {
+      charge = await chargeForBuild(project, plan, user.plan)
+    } catch (cause) {
+      if (cause instanceof PlanLimitError) return planLimitResponse(cause)
+      throw cause
+    }
+    const [updated] = await db
+      .update(projects)
+      .set({
+        plan: {
+          ...plan,
+          imageApproval: null,
+          extraImagesApproved: approve,
+          extraImagesDeclined: !approve,
+        },
+      })
+      .where(eq(projects.id, project.id))
+      .returning()
+    const nextPlan = updated.plan
+    if (!nextPlan) {
+      await refundCharge(project, charge)
+      return error("There's no image approval waiting.", 409)
+    }
+    await db.insert(messages).values({
+      projectId: project.id,
+      role: "user",
+      content: approve ? "Yes, generate the extra images." : "Use placeholders for the extra images.",
+    })
+    const [reply] = await db
+      .insert(messages)
+      .values({
+        projectId: project.id,
+        role: "assistant",
+        content: approve
+          ? "I'll generate the extra images and keep building."
+          : "I'll use placeholders for the extra images and keep building.",
+      })
+      .returning({ id: messages.id, role: messages.role, content: messages.content, plan: messages.plan })
+    const started = await startBuild(updated, nextPlan, [{ type: "message", message: reply }], charge, origin)
+    return streamBuild(started.id, request)
+  }
+
   if (body.action === "confirm") {
     const plan = project.plan
+    if (plan?.imageApproval) return error("Choose whether to generate more images first.", 409)
     if (!plan || (project.status !== "planning" && project.status !== "failed")) {
       return error("There's no plan waiting for confirmation.", 409)
     }

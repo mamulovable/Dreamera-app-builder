@@ -167,7 +167,7 @@ docs/                Project documentation
 | Android and iOS builds | No | Yes |
 | Web publishing, ZIP, and GitHub | Yes | Yes |
 
-A new screen costs 10 credits, a round of changes costs 5, and an AI image in edit mode costs 1. Chatting, planning, and switching themes are free. All limits are set in [lib/plans.ts](lib/plans.ts).
+A new screen costs 10 credits, a round of changes costs 5, and each newly generated AI image costs 1, including images a build makes. A build generates 7 images on its own; more than that waits for approval. Chatting, planning, and switching themes are free. All limits are set in [lib/plans.ts](lib/plans.ts).
 
 ## Build it chapter by chapter
 

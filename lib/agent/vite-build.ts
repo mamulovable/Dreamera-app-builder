@@ -4,7 +4,7 @@ import { db, messages, projects, screens, type Project, type Screen } from "@/db
 import { toProjectScreen, vitePagePath, type AgentEvent, type AppPlan } from "@/lib/agent-protocol"
 import { mergePlan } from "@/lib/agent/changes"
 import { settleBuildCredits } from "@/lib/billing/credits"
-import { fillGeneratedImages, hasGeneratedImages } from "@/lib/imagekit"
+import { fillGeneratedImages, hasGeneratedImages, ImageApprovalNeeded } from "@/lib/imagekit"
 import { materializeViteSite, sitePagesModule } from "@/lib/agent/vite-starter"
 import { generateVitePage, vitePageProblems } from "@/lib/agent/vite-site"
 
@@ -162,7 +162,7 @@ async function writePage(
     Object.assign(row, done)
     log.emit({ type: "plan", plan: { ...plan, site: { kind: "vite", files } } })
   } catch (error) {
-    if (log.signal.aborted || (error instanceof Error && error.message === "Another execution took over this build.")) throw error
+    if (log.signal.aborted || error instanceof ImageApprovalNeeded || (error instanceof Error && error.message === "Another execution took over this build.")) throw error
     console.error(`Generating Vite page "${screen.name}" failed`, error)
     const [failed] = await db.update(screens).set({ status: "failed" }).where(eq(screens.id, row.id)).returning()
     Object.assign(row, failed)
