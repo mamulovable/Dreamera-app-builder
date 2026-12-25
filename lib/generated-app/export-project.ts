@@ -5,6 +5,7 @@ import type { AppPlan, ProjectScreen } from "@/lib/agent-protocol"
 import { isRunnable } from "@/lib/agent-protocol"
 import { APP_ADAPTIVE_ICON_PATH, APP_ICON_PATH, brandedAppIconPng } from "@/lib/generated-app/app-icon"
 import { publishFiles } from "@/lib/generated-app/build-files"
+import { repairViteDeployFiles } from "@/lib/agent/vite-starter"
 import { ALLOWED_PACKAGES, generatedAppFiles, type GeneratedAi } from "@/lib/generated-app/project-files"
 
 export type ExportedFile = { path: string; content: string | Uint8Array }
@@ -247,7 +248,7 @@ export function exportedProjectFiles(
   const site = project.plan?.site
   if (site?.kind === "vite" && site.files) {
     const pages = screens.filter(isRunnable)
-    const files = { ...site.files }
+    const files = repairViteDeployFiles({ ...site.files })
     for (const screen of pages) files[screen.filePath] = screen.code!
     return Object.entries(files).map(([path, content]) => ({ path, content }))
   }
