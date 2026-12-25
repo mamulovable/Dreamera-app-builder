@@ -31,6 +31,7 @@ export function viteStarterFiles(plan: AppPlan): Record<string, string> {
         },
         devDependencies: {
           "@tailwindcss/vite": "^4.0.0",
+          "@types/node": "^22.10.0",
           "@types/react": "^19.0.0",
           "@types/react-dom": "^19.0.0",
           "@vitejs/plugin-react": "^4.3.4",
@@ -120,6 +121,7 @@ export default defineConfig({
           noUnusedParameters: true,
           noFallthroughCasesInSwitch: true,
           noUncheckedSideEffectImports: true,
+          types: ["node"],
         },
         include: ["vite.config.ts"],
       },
@@ -166,6 +168,9 @@ export default defineConfig({
     @apply m-0 min-h-screen bg-background font-sans text-foreground antialiased;
   }
 }
+`,
+
+    "src/vite-env.d.ts": `/// <reference types="vite/client" />
 `,
 
     "src/main.tsx": `import { StrictMode } from "react";
@@ -359,6 +364,14 @@ export function SiteFooter() {
 }
 `,
 
+    "vercel.json": `${JSON.stringify(
+      {
+        rewrites: [{ source: "/(.*)", destination: "/index.html" }],
+      },
+      null,
+      2
+    )}\n`,
+
     "README.md": `# ${brand}
 
 Vite + React + TypeScript + Tailwind starter (Website v3).
@@ -366,9 +379,11 @@ Vite + React + TypeScript + Tailwind starter (Website v3).
 \`\`\`bash
 npm install
 npm run dev
+npm run build
 \`\`\`
 
 Edit pages under \`src/pages/\`. Shared chrome lives in \`src/components/\`.
+Vercel can deploy this folder as a Vite app. \`vercel.json\` sends client routes back to \`index.html\`.
 `,
 
     ".gitignore": `node_modules
@@ -485,5 +500,56 @@ export function materializeViteSite(plan: AppPlan): Record<string, string> {
   // Only Home exists until later pages are generated.
   files["src/site-pages.tsx"] = sitePagesModule(plan.screens, [])
   files["src/pages/Home.tsx"] = placeholderHomePage(plan)
-  return files
+  return repairViteDeployFiles(files)
+}
+
+const VITE_ENV_DTS = `/// <reference types="vite/client" />
+`
+
+const VERCEL_JSON = `${JSON.stringify(
+  {
+    rewrites: [{ source: "/(.*)", destination: "/index.html" }],
+  },
+  null,
+  2
+)}\n`
+
+/**
+ * Older Website v3 starters omitted the files `tsc -b` needs on Vercel:
+ * Vite client types for CSS imports, and Node types for vite.config.ts.
+ */
+export function repairViteDeployFiles(files: Record<string, string>): Record<string, string> {
+  const next = { ...files }
+  if (!next["src/vite-env.d.ts"]) next["src/vite-env.d.ts"] = VITE_ENV_DTS
+  if (!next["vercel.json"]) next["vercel.json"] = VERCEL_JSON
+
+  if (next["package.json"]) {
+    try {
+      const pkg = JSON.parse(next["package.json"]) as {
+        devDependencies?: Record<string, string>
+      }
+      pkg.devDependencies = { ...(pkg.devDependencies ?? {}) }
+      if (!pkg.devDependencies["@types/node"]) pkg.devDependencies["@types/node"] = "^22.10.0"
+      next["package.json"] = `${JSON.stringify(pkg, null, 2)}\n`
+    } catch {
+      // Leave a hand-edited package.json alone if it is no longer valid JSON.
+    }
+  }
+
+  if (next["tsconfig.node.json"]) {
+    try {
+      const tsconfig = JSON.parse(next["tsconfig.node.json"]) as {
+        compilerOptions?: { types?: string[] }
+      }
+      tsconfig.compilerOptions = { ...(tsconfig.compilerOptions ?? {}) }
+      if (!tsconfig.compilerOptions.types?.includes("node")) {
+        tsconfig.compilerOptions.types = [...(tsconfig.compilerOptions.types ?? []), "node"]
+      }
+      next["tsconfig.node.json"] = `${JSON.stringify(tsconfig, null, 2)}\n`
+    } catch {
+      // Leave a hand-edited tsconfig alone if it is no longer valid JSON.
+    }
+  }
+
+  return next
 }
